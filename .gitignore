@@ -1,0 +1,6 @@
+.gradle/
+build/
+out/
+*.png
+!**/src/test/resources/**/*.png
+.idea/
