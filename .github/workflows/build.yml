@@ -31,13 +31,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # Runtime libraries used by Skija (fonts) and the FFM bindings. Tests run on the
-      # headless backend, so no compositor is needed.
+      # libskija.so links against libGL.so.1, libEGL.so.1 and libfontconfig.so.1 even for raster
+      # rendering; the FFM bindings load libwayland-client and libsystemd. Tests run on the headless
+      # backend, so no compositor or GPU is needed.
       - name: Install native libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            fontconfig fonts-dejavu-core libwayland-client0 libsystemd0
+            libgl1 libegl1 libfontconfig1 fontconfig fonts-dejavu-core \
+            libwayland-client0 libsystemd0
 
       - name: Build and test
         run: ./gradlew build --stacktrace
