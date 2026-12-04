@@ -100,7 +100,7 @@ public class MarkdownView extends Container {
         return switch (b) {
             case Heading h -> new Text(h.text(), switch (h.level()) { case 1 -> 22f; case 2 -> 19f; case 3 -> 16.5f; default -> 15f; }, true, quoteDepth > 0 || secondary, false);
             case Paragraph p -> new Text(p.text(), Fonts.DEFAULT_SIZE, false, quoteDepth > 0 || secondary, false);
-            case Code c -> new CodeBlock(c.text());
+            case Code c -> new CodeBlock(c.text(), c.language());
             case Quote q -> new QuoteBlock(column(q.blocks(), quoteDepth + 1, GAP));
             case ListBlock l -> new ListView(l, quoteDepth);
             case Rule r -> new RuleView();
@@ -173,6 +173,8 @@ public class MarkdownView extends Container {
         private int selStart, selEnd;
         private boolean selActive;
         private float pressX = Float.NaN, pressY;
+        /** Syntax colours for code (offsets into {@link #text}); empty for plain text. */
+        List<dev.skui.widgets.code.Syntax.Token> tokens = List.of();
         /** Box/block characters to draw: [offset, x, y, w, h] per cell, for the current layout. */
         private float[][] boxCells;
 
@@ -223,6 +225,29 @@ public class MarkdownView extends Container {
             ts.setColor(color);
         }
 
+        /** Adds code coloured by its syntax tokens (comments in italics); the rest keeps the text colour. */
+        private void addHighlighted(ParagraphBuilder pb, TextStyle ts, String s, int offset, Theme t) {
+            int color = ts.getColor(), at = 0;
+            FontStyle plain = ts.getFontStyle();
+            for (var tok : tokens) {
+                int a = Math.max(0, tok.start() - offset), b = Math.min(s.length(), tok.end() - offset);
+                if (b <= a || a < at) continue;
+                if (a > at) addPiece(pb, ts, s.substring(at, a));
+                ts.setColor(dev.skui.widgets.code.Syntax.color(tok.kind(), t));
+                if (dev.skui.widgets.code.Syntax.italic(tok.kind())) ts.setFontStyle(FontStyle.ITALIC);
+                addPiece(pb, ts, s.substring(a, b));
+                ts.setColor(color);
+                ts.setFontStyle(plain);
+                at = b;
+            }
+            if (at < s.length()) addPiece(pb, ts, s.substring(at));
+        }
+
+        private static void addPiece(ParagraphBuilder pb, TextStyle ts, String s) {
+            if (drawsBoxes(s)) addWithBoxes(pb, ts, s);
+            else pb.pushStyle(ts).addText(s).popStyle();
+        }
+
         /** Code: the code font, other monospace fonts for what it lacks (so columns stay aligned), then emoji. */
         private static String[] codeFamilies(String main) {
             List<String> f = new ArrayList<>(List.of(main, "DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono"));
@@ -257,7 +282,9 @@ public class MarkdownView extends Container {
                             ts.setDecorationStyle(new DecorationStyle(sp.url() != null, false, sp.is(Span.STRIKE), true,
                                     sp.url() != null ? Colors.withAlpha(t.link(), 0x80) : fg, DecorationLineStyle.SOLID, 1f));
                         }
-                        if (mono && drawsBoxes(sp.text())) {
+                        if (mono && !tokens.isEmpty()) {
+                            addHighlighted(pb, ts, sp.text(), pos, t);
+                        } else if (mono && drawsBoxes(sp.text())) {
                             addWithBoxes(pb, ts, sp.text());
                         } else if (sp.is(Span.CODE) && !mono) {
                             try (Paint bg = new Paint().setColor(Colors.mix(t.text(), t.windowBackground(), 0.9f))) {
@@ -437,8 +464,9 @@ public class MarkdownView extends Container {
         private final Container viewport = new Container() {};
         private float scrollX;
 
-        CodeBlock(String code) {
+        CodeBlock(String code, String language) {
             text = new Text(List.of(new Span(code, 0, null)), 13, false, false, true);
+            text.tokens = dev.skui.widgets.code.Syntax.highlight(code, language);
             viewport.add(text);
             add(viewport);
         }
