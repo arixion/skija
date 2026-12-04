@@ -4,6 +4,10 @@ import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Font;
 import io.github.humbleui.skija.Paint;
 import io.github.humbleui.skija.PaintMode;
+import io.github.humbleui.skija.PaintStrokeCap;
+import io.github.humbleui.skija.PaintStrokeJoin;
+import io.github.humbleui.skija.Path;
+import io.github.humbleui.skija.PathBuilder;
 import io.github.humbleui.types.RRect;
 import io.github.humbleui.types.Rect;
 
@@ -55,6 +59,60 @@ public final class Graphics {
 
     public void drawRoundRect(float x, float y, float w, float h, float r) {
         canvas.drawRRect(RRect.makeXYWH(x, y, w, h, r), paint.setMode(PaintMode.STROKE));
+    }
+
+    public void drawCircle(float cx, float cy, float r) {
+        canvas.drawCircle(cx, cy, r, paint.setMode(PaintMode.STROKE));
+    }
+
+    /** Draws a connected stroke through {@code xy} pairs (round caps/joins), e.g. checkmarks and chevrons. */
+    public void drawPolyline(float... xy) {
+        try (PathBuilder pb = new PathBuilder()) {
+            pb.moveTo(xy[0], xy[1]);
+            for (int i = 2; i + 1 < xy.length; i += 2) pb.lineTo(xy[i], xy[i + 1]);
+            try (Path p = pb.build()) {
+                canvas.drawPath(p, paint.setMode(PaintMode.STROKE).setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND));
+            }
+        }
+        paint.setStrokeCap(PaintStrokeCap.BUTT).setStrokeJoin(PaintStrokeJoin.MITER);
+    }
+
+    /** Fills a closed polygon. */
+    public void fillPolygon(float... xy) {
+        try (PathBuilder pb = new PathBuilder()) {
+            pb.moveTo(xy[0], xy[1]);
+            for (int i = 2; i + 1 < xy.length; i += 2) pb.lineTo(xy[i], xy[i + 1]);
+            pb.closePath();
+            try (Path p = pb.build()) {
+                canvas.drawPath(p, paint.setMode(PaintMode.FILL));
+            }
+        }
+    }
+
+    public void clipRoundRect(float x, float y, float w, float h, float r) {
+        canvas.clipRRect(RRect.makeXYWH(x, y, w, h, r), true);
+    }
+
+    /** Paints everything until the matching {@link #restore} at {@code alpha} opacity (e.g. disabled controls). */
+    public int pushOpacity(float alpha) {
+        try (Paint p = new Paint().setAlphaf(alpha)) {
+            return canvas.saveLayer((Rect) null, p);
+        }
+    }
+
+    /** Baseline that vertically centres the current font's text in a box of height {@code h} at {@code y}. */
+    public float centeredBaseline(float y, float h) {
+        var m = font.getMetrics();
+        return y + (h - (m.getDescent() - m.getAscent())) / 2 - m.getAscent();
+    }
+
+    /** Draws text with an ellipsis if it exceeds {@code maxWidth}. */
+    public void drawStringClipped(String text, float x, float y, float maxWidth) {
+        if (stringWidth(text) <= maxWidth) { drawString(text, x, y); return; }
+        String ell = "…";
+        int n = text.length();
+        while (n > 0 && stringWidth(text.substring(0, n) + ell) > maxWidth) n--;
+        drawString(n == 0 ? "" : text.substring(0, n) + ell, x, y);
     }
 
     public void fillCircle(float cx, float cy, float r) {

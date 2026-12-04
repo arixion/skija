@@ -43,6 +43,8 @@ final class WaylandWindow implements NativeWindow, SurfaceTarget.Raster {
 
     /** Size of the visible window (xdg window geometry), logical px. */
     private int geomWidth, geomHeight;
+    /** Fixed size of a non-resizable window (0 = no maximum); the minimum must never exceed it. */
+    private int maxWidth, maxHeight;
     private int scale = 1, committedScale = 1;
     private FrameConfig frame;
     private Insets margins = Insets.ZERO;
@@ -85,6 +87,8 @@ final class WaylandWindow implements NativeWindow, SurfaceTarget.Raster {
         toplevel.request("set_app_id", "dev.skui");
         toplevel.request("set_min_size", 160, 100);
         if (!spec.resizable()) {
+            maxWidth = geomWidth;
+            maxHeight = geomHeight;
             toplevel.request("set_max_size", geomWidth, geomHeight);
             toplevel.request("set_min_size", geomWidth, geomHeight);
         }
@@ -289,6 +293,20 @@ final class WaylandWindow implements NativeWindow, SurfaceTarget.Raster {
             platform.post(this, new PlatformEvent.Resized(width(), height()));
         }
         requestFrame();
+    }
+
+    @Override
+    public void setParent(NativeWindow parent) {
+        toplevel.request("set_parent", parent instanceof WaylandWindow w ? w.toplevel : null);
+    }
+
+    @Override
+    public void setMinimumSize(int width, int height) {
+        // xdg-shell: a minimum larger than the maximum is a protocol error that kills the connection.
+        int w = Math.max(1, width), h = Math.max(1, height);
+        if (maxWidth > 0) w = Math.min(w, maxWidth);
+        if (maxHeight > 0) h = Math.min(h, maxHeight);
+        toplevel.request("set_min_size", w, h);
     }
 
     @Override

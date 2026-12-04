@@ -12,7 +12,8 @@ public final class LibC {
     public static final int POLLIN = 0x1, POLLERR = 0x8, POLLHUP = 0x10;
     public static final int EFD_CLOEXEC = 0x80000, EFD_NONBLOCK = 0x800;
     public static final int MFD_CLOEXEC = 0x1;
-    public static final int PROT_READ = 0x1, PROT_WRITE = 0x2, MAP_SHARED = 0x1;
+    public static final int PROT_READ = 0x1, PROT_WRITE = 0x2, MAP_SHARED = 0x1, MAP_PRIVATE = 0x2;
+    public static final int O_CLOEXEC = 0x80000, O_NONBLOCK = 0x800;
     public static final MemorySegment MAP_FAILED = MemorySegment.ofAddress(-1L);
 
     private static final SymbolLookup C = Native.LINKER.defaultLookup();
@@ -25,6 +26,7 @@ public final class LibC {
     private static final MethodHandle MEMFD_CREATE = Native.downcall(C, "memfd_create", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
     private static final MethodHandle FTRUNCATE = Native.downcall(C, "ftruncate", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_LONG));
     private static final MethodHandle MMAP = Native.downcall(C, "mmap", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG));
+    private static final MethodHandle PIPE2 = Native.downcall(C, "pipe2", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
     private static final MethodHandle MUNMAP = Native.downcall(C, "munmap", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG));
 
     private LibC() {}
@@ -59,6 +61,31 @@ public final class LibC {
 
     public static MemorySegment mmap(MemorySegment addr, long length, int prot, int flags, int fd, long offset) {
         try { return (MemorySegment) MMAP.invokeExact(addr, length, prot, flags, fd, offset); } catch (Throwable t) { throw Native.rethrow(t); }
+    }
+
+    /** Returns {readFd, writeFd}. */
+    public static int[] pipe(int flags) {
+        try (var a = java.lang.foreign.Arena.ofConfined()) {
+            MemorySegment fds = a.allocate(JAVA_INT, 2);
+            int rc = (int) PIPE2.invokeExact(fds, flags);
+            if (rc != 0) throw new IllegalStateException("pipe2 failed");
+            return new int[]{fds.getAtIndex(JAVA_INT, 0), fds.getAtIndex(JAVA_INT, 1)};
+        } catch (Throwable t) { throw Native.rethrow(t); }
+    }
+
+    /** Writes the whole buffer, retrying on short writes. Returns false on error. */
+    public static boolean writeFully(int fd, byte[] data) {
+        try (var a = java.lang.foreign.Arena.ofConfined()) {
+            MemorySegment buf = a.allocate(Math.max(1, data.length));
+            MemorySegment.copy(data, 0, buf, JAVA_BYTE, 0, data.length);
+            long off = 0;
+            while (off < data.length) {
+                long n = write(fd, buf.asSlice(off), data.length - off);
+                if (n <= 0) return false;
+                off += n;
+            }
+            return true;
+        }
     }
 
     public static int munmap(MemorySegment addr, long length) {

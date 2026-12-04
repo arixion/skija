@@ -27,6 +27,7 @@ class FrameWindowTest {
     void setUp() {
         platform = new HeadlessPlatform();
         frame = new FrameWindow(platform, "Test", 400, 300, (g, w, h) -> g.clear(0xFF00FF00));
+        frame.setUiScale(1); // geometry assertions below are in unscaled units
         win = (HeadlessWindow) frame.nativeWindow();
     }
 
@@ -46,6 +47,19 @@ class FrameWindowTest {
         assertTrue(m.left() > 0 && m.top() > 0);
         assertEquals(400 + m.left() + m.right(), win.width());
         assertEquals(300, frame.contentHeight() + FrameWindow.TITLE_HEIGHT, 0.01);
+    }
+
+    @Test
+    void uiScaleEnlargesTitleBarAndShrinksContentUnits() {
+        frame.setUiScale(1.25f);
+        Insets m = win.frameMargins();
+        assertEquals(400 / 1.25f, frame.contentWidth(), 0.01);
+        assertEquals((300 - FrameWindow.TITLE_HEIGHT * 1.25f) / 1.25f, frame.contentHeight(), 0.01);
+        double by = m.top() + FrameWindow.TITLE_HEIGHT * 1.25 / 2;
+        double close = m.left() + (400 / 1.25 - FrameWindow.BUTTON_INSET) * 1.25;
+        assertEquals(HitRegion.CLOSE_BUTTON, win.hitTest(close, by));
+        assertEquals(HitRegion.CAPTION, win.hitTest(m.left() + 100, m.top() + FrameWindow.TITLE_HEIGHT * 1.25 - 2));
+        assertEquals(HitRegion.CLIENT, win.hitTest(m.left() + 100, m.top() + FrameWindow.TITLE_HEIGHT * 1.25 + 2));
     }
 
     @Test
@@ -117,6 +131,7 @@ class FrameWindowTest {
                 if (e instanceof PlatformEvent.MouseMoved mm) { seen[0] = mm.x(); seen[1] = mm.y(); }
             }
         });
+        f.setUiScale(1);
         HeadlessWindow w = (HeadlessWindow) f.nativeWindow();
         Insets m = w.frameMargins();
         w.dispatch(new PlatformEvent.MouseMoved(m.left() + 50, m.top() + FrameWindow.TITLE_HEIGHT + 30, 0));

@@ -45,7 +45,7 @@ jobs:
         run: ./gradlew build --stacktrace
 
       - name: Headless render smoke test
-        run: ./gradlew :skui-demo:snapshot
+        run: ./gradlew :skui-demo:snapshot :skui-demo:gallerySnapshot
 
       - name: Upload test reports
         if: failure()
@@ -62,4 +62,5 @@ jobs:
           path: |
             skui-demo/build/distributions/*.zip
             build/skui-phase0.png
+            build/gallery/*.png
           retention-days: 7

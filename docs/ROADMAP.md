@@ -1,7 +1,7 @@
 # Plan: a Swing-like UI toolkit on Skija, with our own windowing
 
 ## Context
-`/home/arixion/Projects/skija` is empty, so this starts from scratch. The goal is a retained-mode desktop UI toolkit in the spirit of Swing. Skia does the drawing (through the existing **Skija** library), and we **write our own windowing and input layer** instead of using AWT, GLFW or JWM. Your answers set the stack: Java 25, Gradle (Kotlin DSL), and Swing parity as the end goal.
+`/home/arixion/Projects/skija` is empty, so this starts from scratch. The goal is a retained-mode desktop UI toolkit in the spirit of Swing. Skia does the drawing (through the existing **Skija** library), and we **write our own windowing and input layer** instead of using AWT, GLFW or JWM. Your answers set the stack: Java 25, Gradle (Groovy DSL), and Swing parity as the end goal.
 
 Working name: **Skui** (package `dev.skui`). Rename it whenever you like.
 
@@ -13,7 +13,7 @@ Platform order: **Linux/Wayland first** (your machine runs Fedora 44 with kernel
 
 ## Module layout (Gradle multi-project)
 ```
-settings.gradle.kts
+settings.gradle
 build-logic/                  convention plugin: Java 25 toolchain, --enable-native-access=ALL-UNNAMED
 skui-platform-api/            SPI: Platform, NativeWindow, events, GpuBackend, Clipboard, Cursor, Screen
 skui-platform-wayland/        FFM: libwayland-client, wayland-egl, EGL, libxkbcommon, wayland-cursor

@@ -1,6 +1,8 @@
 package dev.skui.platform.headless;
 
 import dev.skui.platform.Appearance;
+import dev.skui.platform.Cancellable;
+import dev.skui.platform.Clipboard;
 import dev.skui.platform.NativeWindow;
 import dev.skui.platform.Platform;
 import dev.skui.platform.PlatformEvent;
@@ -24,6 +26,40 @@ public final class HeadlessPlatform implements Platform {
     private volatile boolean running;
     private Appearance appearance = Appearance.DEFAULT;
     private final List<Consumer<Appearance>> appearanceListeners = new CopyOnWriteArrayList<>();
+
+    private final Clipboard clipboard = Clipboard.inMemory();
+    private final java.util.PriorityQueue<long[]> timerQueue = new java.util.PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]) != 0 ? Long.compare(a[0], b[0]) : Long.compare(a[1], b[1]));
+    private final java.util.Map<Long, Runnable> timerTasks = new java.util.HashMap<>();
+    private long virtualMillis, timerSeq;
+
+    @Override public Clipboard clipboard() { return clipboard; }
+
+    /** Timers run on a virtual clock that tests move forward with {@link #advance(long)}. */
+    @Override
+    public Cancellable schedule(long delayMillis, Runnable task) {
+        long id = ++timerSeq;
+        timerQueue.add(new long[]{virtualMillis + Math.max(0, delayMillis), id});
+        timerTasks.put(id, task);
+        return () -> timerTasks.remove(id);
+    }
+
+    /** Advances the virtual clock, running every timer that comes due (including ones they schedule). */
+    public void advance(long millis) {
+        long target = virtualMillis + millis;
+        while (!timerQueue.isEmpty() && timerQueue.peek()[0] <= target) {
+            long[] t = timerQueue.poll();
+            virtualMillis = t[0];
+            Runnable r = timerTasks.remove(t[1]);
+            if (r != null) r.run();
+        }
+        virtualMillis = target;
+        for (HeadlessWindow w : List.copyOf(windows)) w.deliverPendingFrame();
+    }
+
+    /** Delivers pending frame requests to all windows (renders them). */
+    public void flushFrames() {
+        for (HeadlessWindow w : List.copyOf(windows)) w.deliverPendingFrame();
+    }
 
     @Override public Appearance appearance() { return appearance; }
     @Override public void addAppearanceListener(Consumer<Appearance> l) { appearanceListeners.add(l); }

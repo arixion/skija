@@ -49,6 +49,23 @@ public final class FrameWindow {
 
         /** The window's theme changed (e.g. the user switched the system to dark mode). */
         default void onThemeChanged(FrameWindow window, Theme theme) {}
+
+        /**
+         * Paints components hosted in the title bar (menu bar, app buttons). Called after the content with
+         * the origin at the title bar's top-left, in UI units; the frame has already drawn the background,
+         * the title and the window buttons.
+         */
+        default void paintTitleBar(Graphics g, float width, float height) {}
+
+        /**
+         * Whether (x, y) — content coordinates, so y is negative inside the title bar — is on an interactive
+         * component hosted in the title bar. Such points get pointer events; the rest of the bar stays a
+         * native drag area.
+         */
+        default boolean isTitleBarInteractive(double x, double y) { return false; }
+
+        /** Width taken by title-bar components at the left (UI units); the title and info text keep clear of it. */
+        default float titleBarLeadingWidth() { return 0; }
     }
 
     // Compact metrics (logical px)
@@ -68,6 +85,7 @@ public final class FrameWindow {
     private final Content content;
     private final boolean resizable;
     private String title;
+    private String titleInfo;
     private Runnable onCloseRequested;
 
     private HitRegion hover = HitRegion.NOWHERE;
@@ -76,7 +94,9 @@ public final class FrameWindow {
     private CursorShape contentCursor = CursorShape.DEFAULT;
 
     private final Paint paint = new Paint().setAntiAlias(true);
-    private final Font titleFont = Fonts.ui(12.5f, FontStyle.BOLD);
+    private final Font titleFont = Fonts.ui(13.5f, FontStyle.BOLD);
+    private final Font infoFont = Fonts.ui(12f, FontStyle.NORMAL);
+    private float uiScale = dev.skui.core.theme.Metrics.uiScale();
     private Theme theme;
     private boolean followSystemTheme = true;
     private final Consumer<Appearance> appearanceListener = this::onAppearanceChanged;
@@ -112,6 +132,18 @@ public final class FrameWindow {
 
     public void repaint() { window.requestFrame(); }
 
+    /**
+     * Small secondary text at the left of the title bar (e.g. process id and resource usage); null hides it.
+     * The centred title keeps clear of it.
+     */
+    public void setTitleInfo(String info) {
+        if (java.util.Objects.equals(info, titleInfo)) return;
+        titleInfo = info;
+        repaint();
+    }
+
+    public String titleInfo() { return titleInfo; }
+
     public Theme theme() { return theme; }
 
     /** Pins a theme, ignoring further system appearance changes. */
@@ -146,8 +178,17 @@ public final class FrameWindow {
     /** Called for the close button and for WM close requests (Alt+F4, taskbar). Default: exit the loop. */
     public void setOnCloseRequested(Runnable r) { this.onCloseRequested = r; }
 
-    public float contentWidth() { return frameWidth(); }
-    public float contentHeight() { return frameHeight() - titleHeight(); }
+    /** Content size in UI units (surface pixels divided by the UI scale). */
+    public float contentWidth() { return frameWidth() / uiScale; }
+    public float contentHeight() { return (frameHeight() - titleHeight()) / uiScale; }
+
+    /** How much larger than logical size the title bar and content are drawn. */
+    public float uiScale() { return uiScale; }
+
+    public void setUiScale(float s) {
+        uiScale = Math.max(0.5f, Math.min(4f, s));
+        repaint();
+    }
 
     public void close() {
         platform.removeAppearanceListener(appearanceListener);
@@ -167,7 +208,8 @@ public final class FrameWindow {
         return window.height() - m.top() - m.bottom();
     }
 
-    private float titleHeight() { return window.state().fullscreen() ? 0 : TITLE_HEIGHT; }
+    /** Title bar height in surface pixels. */
+    private float titleHeight() { return window.state().fullscreen() ? 0 : TITLE_HEIGHT * uiScale; }
 
     private boolean showsButton(HitRegion b) {
         WindowState st = window.state();
@@ -181,7 +223,7 @@ public final class FrameWindow {
 
     /** Button centre x relative to the frame, or NaN if hidden. Order from the right: close, maximize, minimize. */
     private float buttonCenterX(HitRegion b) {
-        float x = frameWidth() - BUTTON_INSET;
+        float x = frameWidth() / uiScale - BUTTON_INSET;
         for (HitRegion candidate : new HitRegion[]{HitRegion.CLOSE_BUTTON, HitRegion.MAXIMIZE_BUTTON, HitRegion.MINIMIZE_BUTTON}) {
             if (!showsButton(candidate)) continue;
             if (candidate == b) return x;
@@ -220,8 +262,9 @@ public final class FrameWindow {
         if (ry < titleHeight()) {
             for (HitRegion b : new HitRegion[]{HitRegion.CLOSE_BUTTON, HitRegion.MAXIMIZE_BUTTON, HitRegion.MINIMIZE_BUTTON}) {
                 float cx = buttonCenterX(b);
-                if (!Float.isNaN(cx) && Math.hypot(rx - cx, ry - TITLE_HEIGHT / 2) <= BUTTON_RADIUS + 2) return b;
+                if (!Float.isNaN(cx) && Math.hypot(rx / uiScale - cx, ry / uiScale - TITLE_HEIGHT / 2) <= BUTTON_RADIUS + 2) return b;
             }
+            if (content.isTitleBarInteractive(rx / uiScale, ry / uiScale - TITLE_HEIGHT)) return HitRegion.CLIENT;
             return HitRegion.CAPTION;
         }
         return HitRegion.CLIENT;
@@ -250,12 +293,15 @@ public final class FrameWindow {
                             s.discreteX(), s.discreteY(), s.mods()));
                 }
             }
+            case PlatformEvent.DragEntered d -> content.onEvent(this, new PlatformEvent.DragEntered(cx(d.x()), cy(d.y()), d.mimeTypes()));
+            case PlatformEvent.DragMoved d -> content.onEvent(this, new PlatformEvent.DragMoved(cx(d.x()), cy(d.y())));
+            case PlatformEvent.Dropped d -> content.onEvent(this, new PlatformEvent.Dropped(cx(d.x()), cy(d.y()), d.uris(), d.text()));
             default -> content.onEvent(this, e);
         }
     }
 
-    private double cx(double x) { return x - window.frameMargins().left(); }
-    private double cy(double y) { return y - window.frameMargins().top() - titleHeight(); }
+    private double cx(double x) { return (x - window.frameMargins().left()) / uiScale; }
+    private double cy(double y) { return (y - window.frameMargins().top() - titleHeight()) / uiScale; }
 
     private void pointer(double x, double y, PlatformEvent original) {
         HitRegion r = hitTest(x, y);
@@ -357,28 +403,54 @@ public final class FrameWindow {
         g.color(theme.windowBackground()).fillRect(fx, fy, fw, fh); // one surface: title bar shares the window background
 
         float th = titleHeight();
-        if (th > 0) paintTitleBar(g, fx, fy, fw, st.active());
 
         int contentSave = c.save();
         c.translate(fx, fy + th);
         c.clipRect(io.github.humbleui.types.Rect.makeXYWH(0, 0, fw, fh - th));
-        content.paint(g, fw, fh - th);
+        c.scale(uiScale, uiScale);
+        content.paint(g, fw / uiScale, (fh - th) / uiScale);
         c.restoreToCount(contentSave);
-        c.restoreToCount(save);
-
-        if (radius > 0) {
-            g.color(theme.frameOutline()).strokeWidth(1)
-                    .drawRoundRect(fx + 0.5f, fy + 0.5f, fw - 1, fh - 1, radius - 0.5f);
+        if (th > 0) { // title-bar components, painted after the content so its layout is current
+            int tb = c.save();
+            c.translate(fx, fy);
+            c.clipRect(io.github.humbleui.types.Rect.makeXYWH(0, 0, fw, th));
+            c.scale(uiScale, uiScale);
+            content.paintTitleBar(g, fw / uiScale, TITLE_HEIGHT);
+            c.restoreToCount(tb);
+            // title, info text and window buttons last: the content pass has laid out the title-bar components,
+            // so their width is known when the title keeps clear of them
+            int titleSave = c.save();
+            c.translate(fx, fy);
+            c.scale(uiScale, uiScale);
+            paintTitleBar(g, 0, 0, fw / uiScale, st.active());
+            c.restoreToCount(titleSave);
         }
+        c.restoreToCount(save);
+        // No border stroke: the window edge is defined by its shadow alone.
     }
 
     private void paintTitleBar(Graphics g, float fx, float fy, float fw, boolean active) {
         // Title, centred but kept clear of the buttons
         Font prev = g.font();
-        g.font(titleFont);
         float reserved = BUTTON_INSET + 3 * BUTTON_SPACING;
-        String text = ellipsize(g, title, Math.max(0, fw - 2 * reserved));
-        g.color(active ? theme.titleText() : theme.titleTextInactive()).drawString(text, fx + (fw - g.stringWidth(text)) / 2, fy + TITLE_HEIGHT / 2 + 4.5f);
+        float leading = content.titleBarLeadingWidth();
+        float left = leading > 0 ? leading + 6 : 14;
+        reserved = Math.max(reserved, left + 12);
+        if (titleInfo != null && !titleInfo.isEmpty()) {
+            g.font(infoFont);
+            float infoX = fx + left;
+            String info = ellipsize(g, titleInfo, Math.max(0, fw / 2 - 80 - (left - 14)));
+            g.color(theme.titleTextInactive()).drawString(info, infoX, fy + TITLE_HEIGHT / 2 + 4);
+            reserved = Math.max(reserved, left + g.stringWidth(info) + 12);
+        }
+        g.font(titleFont);
+        // centred on the window when that is clear of the left-hand content; otherwise centred in the free space
+        float right = BUTTON_INSET + 3 * BUTTON_SPACING;
+        float freeL = reserved == BUTTON_INSET + 3 * BUTTON_SPACING ? right : reserved, freeR = fw - right;
+        String text = ellipsize(g, title, Math.max(0, freeR - freeL));
+        float tw = g.stringWidth(text), tx = (fw - tw) / 2;
+        if (tx < freeL) tx = freeL + Math.max(0, (freeR - freeL - tw) / 2);
+        g.color(active ? theme.titleText() : theme.titleTextInactive()).drawString(text, fx + tx, fy + TITLE_HEIGHT / 2 + 4.5f);
         g.font(prev);
 
         float cy = fy + TITLE_HEIGHT / 2;

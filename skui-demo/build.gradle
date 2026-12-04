@@ -1,0 +1,34 @@
+plugins {
+    id 'skui.java-conventions'
+    id 'application'
+}
+
+dependencies {
+    implementation project(':skui-widgets')
+    implementation project(':skui-platform-headless')
+    implementation project(':skui-platform-wayland')
+}
+
+application {
+    mainClass = 'dev.skui.demo.WidgetGallery'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
+
+tasks.named('run', JavaExec) {
+    workingDir = rootProject.projectDir
+}
+
+def demoTask = { String name, String mainClassName, String desc ->
+    tasks.register(name, JavaExec) {
+        group = 'application'
+        description = desc
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = mainClassName
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+        workingDir = rootProject.projectDir
+    }
+}
+
+demoTask('snapshot', 'dev.skui.demo.HeadlessSnapshotDemo', 'Renders the phase-0 mock UI headlessly to build/skui-phase0.png')
+demoTask('gallerySnapshot', 'dev.skui.demo.GallerySnapshot', 'Renders every widget gallery tab headlessly to build/gallery/')
+demoTask('windowDemo', 'dev.skui.demo.WindowDemo', 'Runs the original custom-frame window demo')

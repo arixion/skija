@@ -35,6 +35,18 @@ public interface Platform extends AutoCloseable {
 
     default void removeAppearanceListener(Consumer<Appearance> listener) {}
 
+    /**
+     * Runs {@code task} on the loop thread after {@code delayMillis}. Must be called on the loop thread.
+     */
+    default Cancellable schedule(long delayMillis, Runnable task) {
+        throw new UnsupportedOperationException(id() + " does not support timers");
+    }
+
+    /** The system clipboard (process-local where the backend has none). */
+    default Clipboard clipboard() { return FALLBACK_CLIPBOARD; }
+
+    Clipboard FALLBACK_CLIPBOARD = Clipboard.inMemory();
+
     /** Monotonic clock in nanoseconds, used for frame timing and animation. */
     default long nanoTime() { return System.nanoTime(); }
 

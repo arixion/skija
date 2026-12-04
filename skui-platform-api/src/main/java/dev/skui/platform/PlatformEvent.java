@@ -22,8 +22,11 @@ public sealed interface PlatformEvent {
     /** {@code precise} deltas in logical pixels; {@code discreteX/Y} in wheel notches (0 for touchpads). */
     record Scroll(double x, double y, double deltaX, double deltaY, int discreteX, int discreteY, int mods) implements PlatformEvent {}
 
-    /** {@code keyCode} is the platform-neutral physical key (see a later KeyCode table); {@code keySym} the layout-mapped symbol. */
-    record Key(int keyCode, int keySym, boolean pressed, boolean repeat, int mods) implements PlatformEvent {}
+    /**
+     * A key press/release. {@code keySym} is the layout-mapped symbol (see {@link Keys}); {@code scanCode}
+     * the hardware key. Printable input additionally arrives as {@link TextInput}.
+     */
+    record Key(int scanCode, int keySym, boolean pressed, boolean repeat, int mods) implements PlatformEvent {}
 
     /** Committed text (after keyboard layout and IME processing). */
     record TextInput(String text) implements PlatformEvent {}
@@ -40,6 +43,23 @@ public sealed interface PlatformEvent {
     record StateChanged(WindowState state) implements PlatformEvent {}
 
     record CloseRequested() implements PlatformEvent {}
+
+    /**
+     * Something dragged from another application (e.g. files from the file manager) entered the window.
+     * {@code mimeTypes} says what it offers; the data itself only arrives with {@link Dropped}.
+     */
+    record DragEntered(double x, double y, java.util.List<String> mimeTypes) implements PlatformEvent {}
+
+    record DragMoved(double x, double y) implements PlatformEvent {}
+
+    /** The drag left the window or was cancelled. */
+    record DragExited() implements PlatformEvent {}
+
+    /**
+     * The drag was dropped. {@code uris} are the entries of a {@code text/uri-list} (files arrive as
+     * {@code file://} URIs); {@code text} is the plain-text form, or null.
+     */
+    record Dropped(double x, double y, java.util.List<String> uris, String text) implements PlatformEvent {}
 
     /** The compositor is ready for a new frame; draw now. */
     record FrameRequested(long frameTimeNanos) implements PlatformEvent {}

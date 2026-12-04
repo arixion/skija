@@ -47,6 +47,14 @@ public final class HeadlessWindow implements NativeWindow, SurfaceTarget.Raster 
     @Override public float scale() { return scale; }
     @Override public void setTitle(String title) { this.title = title; }
     @Override public void show() { visible = true; }
+
+    private int minWidth, minHeight;
+
+    @Override public void setMinimumSize(int width, int height) { minWidth = width; minHeight = height; }
+
+    /** The last minimum size requested (0 if none). */
+    public int minimumWidth() { return minWidth; }
+    public int minimumHeight() { return minHeight; }
     @Override public void hide() { visible = false; }
     @Override public void requestFrame() { frameRequested = true; }
     @Override public void setCursor(CursorShape cursor) { this.cursor = cursor; }
@@ -66,6 +74,10 @@ public final class HeadlessWindow implements NativeWindow, SurfaceTarget.Raster 
         setState(new WindowState(state.maximized(), fullscreen, state.active(), false, false, false, false, state.capabilities()));
     }
     @Override public void minimize() {}
+
+    private NativeWindow parent;
+    @Override public void setParent(NativeWindow parent) { this.parent = parent; }
+    public NativeWindow parent() { return parent; }
 
     /** Simulates the window manager changing state (maximize, snap, focus…). */
     public void setState(WindowState newState) {

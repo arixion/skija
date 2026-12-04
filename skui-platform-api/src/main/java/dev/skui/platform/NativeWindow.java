@@ -54,6 +54,12 @@ public interface NativeWindow extends AutoCloseable {
 
     void minimize();
 
+    /** Makes this window a transient child of {@code parent} (dialogs): stays above it, centred by the WM. */
+    default void setParent(NativeWindow parent) {}
+
+    /** Minimum size of the visible frame, in logical pixels. */
+    default void setMinimumSize(int width, int height) {}
+
     /** What the render layer should draw into. */
     SurfaceTarget surfaceTarget();
 

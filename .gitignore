@@ -4,3 +4,10 @@ out/
 *.png
 !**/src/test/resources/**/*.png
 .idea/
+
+# Eclipse / IDE metadata and its build output
+.project
+.classpath
+.settings/
+bin/
+graphify-out/

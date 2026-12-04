@@ -1,6 +1,8 @@
 package dev.skui.platform.wayland;
 
 import dev.skui.platform.Appearance;
+import dev.skui.platform.Cancellable;
+import dev.skui.platform.Clipboard;
 import dev.skui.platform.CursorShape;
 import dev.skui.platform.HitRegion;
 import dev.skui.platform.WindowAction;
@@ -24,6 +26,7 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -49,6 +52,19 @@ public final class WaylandPlatform implements Platform {
     private final WlProxy cursorShapeManager;
     final WlProxy decorationManager;
     private WlProxy cursorShapeDevice;
+    private WlProxy dataDeviceManager;
+    private WaylandKeyboard keyboard;
+    private WaylandClipboard clipboard;
+    private final PriorityQueue<Timer> timers = new PriorityQueue<>((x, y) -> Long.compare(x.deadline, y.deadline));
+    private long timerSeq;
+
+    private static final class Timer implements Cancellable {
+        final long deadline;
+        final Runnable task;
+        boolean cancelled;
+        Timer(long deadline, Runnable task) { this.deadline = deadline; this.task = task; }
+        @Override public void cancel() { cancelled = true; }
+    }
 
     final Map<Long, WaylandWindow> windows = new HashMap<>();
     private final ArrayDeque<Runnable> deferred = new ArrayDeque<>();
@@ -95,12 +111,15 @@ public final class WaylandPlatform implements Platform {
         });
         cursorShapeManager = bindOptional("wp_cursor_shape_manager_v1", 1);
         decorationManager = bindOptional("zxdg_decoration_manager_v1", 1);
+        dataDeviceManager = bindOptional("wl_data_device_manager", 3);
+        LibXkbLoaded.check();
         WlProxy s = bindOptional("wl_seat", 8);
         if (s != null) {
             seat = s;
             seat.on(this::onSeatEvent);
         }
         client.roundtrip(); // receive seat capabilities
+        if (seat != null && dataDeviceManager != null) clipboard = new WaylandClipboard(this, dataDeviceManager, seat);
 
         wakeFd = LibC.eventfd(0, LibC.EFD_CLOEXEC | LibC.EFD_NONBLOCK);
         if (wakeFd < 0) throw new IllegalStateException("eventfd failed");
@@ -136,6 +155,39 @@ public final class WaylandPlatform implements Platform {
     }
 
     WlProxy seat() { return seat; }
+
+    int mods() { return keyboard == null ? 0 : keyboard.mods; }
+
+    @Override
+    public Clipboard clipboard() { return clipboard != null ? clipboard : Platform.super.clipboard(); }
+
+    @Override
+    public Cancellable schedule(long delayMillis, Runnable task) {
+        Timer t = new Timer(System.nanoTime() + Math.max(0, delayMillis) * 1_000_000L, task);
+        timers.add(t);
+        return t;
+    }
+
+    private int pollTimeoutMs() {
+        while (!timers.isEmpty() && timers.peek().cancelled) timers.poll();
+        if (timers.isEmpty()) return -1;
+        long ns = timers.peek().deadline - System.nanoTime();
+        return ns <= 0 ? 0 : (int) Math.min(Integer.MAX_VALUE, (ns + 999_999) / 1_000_000);
+    }
+
+    private void runDueTimers() {
+        long now = System.nanoTime();
+        while (!timers.isEmpty() && timers.peek().deadline <= now) {
+            Timer t = timers.poll();
+            if (!t.cancelled) {
+                try {
+                    t.task.run();
+                } catch (RuntimeException e) {
+                    Thread.currentThread().getUncaughtExceptionHandler().uncaughtException(Thread.currentThread(), e);
+                }
+            }
+        }
+    }
 
     /** Queues work to run after the current dispatch batch, outside native upcalls. */
     void defer(Runnable r) { deferred.add(r); }
@@ -180,7 +232,7 @@ public final class WaylandPlatform implements Platform {
                     fds.set(JAVA_SHORT, 20, portal.events());
                     fds.set(JAVA_SHORT, 22, (short) 0);
                 }
-                int n = deferred.isEmpty() ? LibC.poll(fds, nfds, -1) : 0;
+                int n = LibC.poll(fds, nfds, deferred.isEmpty() ? pollTimeoutMs() : 0);
                 short displayRevents = fds.get(JAVA_SHORT, 6);
                 if (n > 0 && (displayRevents & LibC.POLLIN) != 0) {
                     if (LibWayland.displayReadEvents(display) < 0) throw client.protocolError("read");
@@ -192,6 +244,8 @@ public final class WaylandPlatform implements Platform {
                 }
                 if (LibWayland.displayDispatchPending(display) < 0) throw client.protocolError("dispatch");
                 client.rethrowPending();
+                runDeferred();
+                runDueTimers();
                 runDeferred();
 
                 if (portal != null && n > 0 && fds.get(JAVA_SHORT, 22) != 0) {
@@ -234,6 +288,7 @@ public final class WaylandPlatform implements Platform {
     public void close() {
         for (WaylandWindow w : windows.values().toArray(WaylandWindow[]::new)) w.close();
         if (cursorShapeDevice != null) cursorShapeDevice.request("destroy");
+        if (keyboard != null) keyboard.release();
         if (pointer != null && pointer.version() >= 3) pointer.request("release");
         client.flush();
         client.close();
@@ -256,7 +311,13 @@ public final class WaylandPlatform implements Platform {
             if (pointer.version() >= 3) pointer.request("release"); else pointer.destroyLocal();
             pointer = null;
         }
-        // Keyboard (xkbcommon) arrives in phase 2.
+        boolean hasKeyboard = (caps & seat.iface().enumValue("capability", "keyboard")) != 0;
+        if (hasKeyboard && keyboard == null && LibXkbLoaded.ok) {
+            keyboard = new WaylandKeyboard(this, seat.request("get_keyboard"));
+        } else if (!hasKeyboard && keyboard != null) {
+            keyboard.release();
+            keyboard = null;
+        }
     }
 
     private void onPointerEvent(WlProxy p, WlMessage ev, Object[] a) {
@@ -287,7 +348,7 @@ public final class WaylandPlatform implements Platform {
                         pointerRegion = r;
                         applyCursor(pointerFocus);
                     }
-                    post(pointerFocus, new PlatformEvent.MouseMoved(pointerX, pointerY, 0));
+                    post(pointerFocus, new PlatformEvent.MouseMoved(pointerX, pointerY, mods()));
                 }
             }
             case "button" -> {
@@ -312,7 +373,7 @@ public final class WaylandPlatform implements Platform {
                     case 0x114 -> MouseButton.FORWARD;
                     default -> MouseButton.OTHER;
                 };
-                post(pointerFocus, new PlatformEvent.MouseButtonEvent(pointerX, pointerY, b, pressed, 0));
+                post(pointerFocus, new PlatformEvent.MouseButtonEvent(pointerX, pointerY, b, pressed, mods()));
             }
             case "axis" -> {
                 double v = (Double) a[2];
@@ -327,7 +388,7 @@ public final class WaylandPlatform implements Platform {
             case "frame" -> {
                 if (scrollPending && pointerFocus != null) {
                     post(pointerFocus, new PlatformEvent.Scroll(pointerX, pointerY, scrollDX, scrollDY,
-                            scrollDiscreteX120 / 120, scrollDiscreteY120 / 120, 0));
+                            scrollDiscreteX120 / 120, scrollDiscreteY120 / 120, mods()));
                 }
                 scrollPending = false;
                 scrollDX = scrollDY = 0;
@@ -413,5 +474,11 @@ public final class WaylandPlatform implements Platform {
             case RESIZE_COL -> "col_resize";
             case RESIZE_ROW -> "row_resize";
         };
+    }
+
+    /** Loads xkbcommon once; without it keyboard input is unavailable but windows still work. */
+    private static final class LibXkbLoaded {
+        static boolean ok;
+        static void check() { ok = dev.skui.platform.wayland.ffm.LibXkb.load(); }
     }
 }
