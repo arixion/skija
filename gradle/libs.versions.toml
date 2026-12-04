@@ -5,4 +5,5 @@ junit = "5.11.4"
 [libraries]
 skija-shared = { module = "io.github.humbleui:skija-shared", version.ref = "skija" }
 skija-linux-x64 = { module = "io.github.humbleui:skija-linux-x64", version.ref = "skija" }
+skija-windows-x64 = { module = "io.github.humbleui:skija-windows-x64", version.ref = "skija" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }

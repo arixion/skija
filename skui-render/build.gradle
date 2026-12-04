@@ -4,6 +4,7 @@ dependencies {
     api project(':skui-platform-api')
     api libs.skija.shared
     runtimeOnly libs.skija.linux.x64
+    runtimeOnly libs.skija.windows.x64
 
     testImplementation project(':skui-platform-headless')
 }

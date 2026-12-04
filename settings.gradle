@@ -13,6 +13,7 @@ include(
     'skui-platform-headless',
     'skui-platform-linux',
     'skui-platform-wayland',
+    'skui-platform-win32',
     'skui-render',
     'skui-core',
     'skui-widgets',
