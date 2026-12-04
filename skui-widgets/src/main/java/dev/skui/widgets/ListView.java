@@ -32,10 +32,8 @@ public class ListView<T> extends Component {
     private Function<T, Icon> iconOf = t -> null;
     /** How far each row is indented (tree-like lists). */
     private Function<T, Float> indentOf = t -> 0f;
-    /** Per row: null for no chevron, else whether it shows as expanded; clicking the chevron calls {@link #onDisclose}. */
-    private Function<T, Boolean> disclosureOf = t -> null;
-    private Consumer<T> onDisclose;
-    private static final float CHEVRON = 18;
+    private final List<Consumer<T>> clickListeners = new ArrayList<>();
+    private boolean quietSelection;
     private SelectionMode mode = SelectionMode.SINGLE;
     private final TreeSet<Integer> selected = new TreeSet<>();
     private int lead = -1, anchor = -1, hoverRow = -1;
@@ -97,27 +95,13 @@ public class ListView<T> extends Component {
     public ListView<T> indentOf(Function<T, Float> f) { indentOf = f; revalidate(); repaint(); return this; }
 
     /**
-     * Shows a chevron before rows where {@code expanded(item)} isn't null (pointing down when true). Clicking it calls
-     * {@code onToggle} without changing the selection; rows without one leave its space blank, so names line up.
+     * Selected rows get the theme's faint selection colour with normal text, even while the list has focus (for
+     * navigation lists like a sidebar, where the accent colour would be too strong).
      */
-    public ListView<T> disclosure(Function<T, Boolean> expanded, Consumer<T> onToggle) {
-        disclosureOf = expanded;
-        onDisclose = onToggle;
-        revalidate();
-        repaint();
-        return this;
-    }
+    public ListView<T> quietSelection(boolean b) { quietSelection = b; repaint(); return this; }
 
-    /** The bounds of row {@code i}'s chevron, in this list's coordinates (null if it has none). */
-    public Rect disclosureBounds(int i) {
-        if (onDisclose == null || i < 0 || i >= items.size() || disclosureOf.apply(items.get(i)) == null) return null;
-        return new Rect(6 + indentOf.apply(items.get(i)), i * rowHeight + (rowHeight - CHEVRON) / 2, CHEVRON, CHEVRON);
-    }
-
-    private boolean onDisclosure(float x, float y) {
-        Rect r = disclosureBounds(rowAt(y));
-        return r != null && x >= r.x() && x < r.right() && y >= r.y() && y < r.bottom();
-    }
+    /** Called with the item when a row is clicked with the left button (after any selection change it makes). */
+    public void onRowClick(Consumer<T> l) { clickListeners.add(l); }
 
     public ListView<T> selectionMode(SelectionMode m) { mode = m; return this; }
 
@@ -236,10 +220,10 @@ public class ListView<T> extends Component {
                 int r = rowAt(e.y());
                 if (r < 0) return;
                 if (e.isLeft() && onAction(e.x(), e.y())) { action.accept(items.get(r), rowActionBounds(r)); e.consume(); return; }
-                if (e.isLeft() && onDisclosure(e.x(), e.y())) { onDisclose.accept(items.get(r)); e.consume(); return; }
                 if (e.isRight() && selected.contains(r)) return;
                 if (!activateOnClick) moveTo(r, e.isShift(), e.isCtrl());
                 if (e.isLeft() && e.clickCount() == 2 && !activateOnClick) fireActivate();
+                if (e.isLeft() && e.clickCount() == 1 && r < items.size()) for (var l : List.copyOf(clickListeners)) l.accept(items.get(r));
             }
             case CLICKED -> {
                 if (activateOnClick && e.isLeft() && rowAt(e.y()) >= 0) { moveTo(rowAt(e.y()), false, false); fireActivate(); }
@@ -273,13 +257,6 @@ public class ListView<T> extends Component {
             case Keys.PAGE_DOWN -> moveTo(lead + page, sh, false);
             case Keys.PAGE_UP -> moveTo(lead - page, sh, false);
             case Keys.ENTER -> { if (lead < 0) return; fireActivate(); }
-            case Keys.RIGHT, Keys.LEFT -> {
-                // expand / collapse the row's children, like a tree
-                if (lead < 0 || onDisclose == null) return;
-                Boolean open = disclosureOf.apply(items.get(lead));
-                if (open == null || open == (e.key() == Keys.RIGHT)) return;
-                onDisclose.accept(items.get(lead));
-            }
             case Keys.SPACE -> { if (mode == SelectionMode.MULTIPLE && lead >= 0) moveTo(lead, false, true); else return; }
             case 'a' -> {
                 if (!e.isCtrl() || mode != SelectionMode.MULTIPLE) return;
@@ -301,8 +278,7 @@ public class ListView<T> extends Component {
     protected Size computePreferredSize() {
         float w = 80;
         var f = font();
-        float lead = onDisclose != null ? CHEVRON + 2 : 0;
-        for (int i = 0; i < Math.min(items.size(), 500); i++) w = Math.max(w, Style.textWidth(f, text(items.get(i))) + 24 + lead + indentOf.apply(items.get(i)));
+        for (int i = 0; i < Math.min(items.size(), 500); i++) w = Math.max(w, Style.textWidth(f, text(items.get(i))) + 24 + indentOf.apply(items.get(i)));
         return new Size((float) Math.ceil(w + 22), Math.max(items.size(), 1) * rowHeight);
     }
 
@@ -314,7 +290,7 @@ public class ListView<T> extends Component {
         Theme t = theme();
         Rect vis = visibleRect();
         int first = Math.max(0, (int) (vis.y() / rowHeight)), last = Math.min(items.size() - 1, (int) (vis.bottom() / rowHeight));
-        boolean focused = isFocusOwner() || activateOnClick;
+        boolean focused = (isFocusOwner() || activateOnClick) && !quietSelection;
         var f = font();
         for (int i = first; i <= last; i++) {
             float y = i * rowHeight;
@@ -324,16 +300,6 @@ public class ListView<T> extends Component {
             int fg = !isEnabledInHierarchy() ? t.disabledText() : sel && focused ? t.selectionText() : t.text();
             T item = items.get(i);
             float x = 10 + indentOf.apply(item);
-            if (onDisclose != null) {
-                Boolean open = disclosureOf.apply(item);
-                if (open != null) {
-                    Rect cr = disclosureBounds(i);
-                    Icon chev = open ? dev.skui.core.icon.Icons.CHEVRON_DOWN : dev.skui.core.icon.Icons.CHEVRON_RIGHT;
-                    chev.paint(g, cr.x() + (cr.width() - chev.width()) / 2, cr.y() + (cr.height() - chev.height()) / 2,
-                            sel && focused ? fg : t.secondaryText());
-                }
-                x = 6 + indentOf.apply(item) + CHEVRON + 2;
-            }
             Icon ic = iconOf.apply(item);
             if (ic != null) { ic.paint(g, x, y + (rowHeight - ic.height()) / 2, fg); x += ic.width() + 6; }
             float textRight = getWidth() - 8;
