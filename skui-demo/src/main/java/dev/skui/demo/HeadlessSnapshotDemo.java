@@ -5,6 +5,7 @@ import dev.skui.platform.headless.HeadlessPlatform;
 import dev.skui.platform.headless.HeadlessWindow;
 import dev.skui.render.Graphics;
 import dev.skui.render.RenderContext;
+import io.github.humbleui.skija.Data;
 import io.github.humbleui.skija.EncoderPNG;
 import io.github.humbleui.skija.Image;
 
@@ -21,7 +22,7 @@ public final class HeadlessSnapshotDemo {
             try (RenderContext ctx = new RenderContext(window)) {
                 ctx.frame(HeadlessSnapshotDemo::paint);
                 try (Image img = ctx.surface().makeImageSnapshot()) {
-                    var data = EncoderPNG.encode(img);
+                    Data data = EncoderPNG.encode(img);
                     Files.createDirectories(out.toAbsolutePath().getParent());
                     Files.write(out, data.getBytes());
                 }

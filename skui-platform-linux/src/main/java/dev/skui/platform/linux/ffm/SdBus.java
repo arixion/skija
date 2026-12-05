@@ -55,7 +55,7 @@ public final class SdBus {
     }
 
     public static int openUser(MemorySegment outBus) { try { return (int) OPEN_USER.invokeExact(outBus); } catch (Throwable t) { throw Native.rethrow(t); } }
-    public static void flushCloseUnref(MemorySegment bus) { try { var ignored = (MemorySegment) UNREF.invokeExact(bus); } catch (Throwable t) { throw Native.rethrow(t); } }
+    public static void flushCloseUnref(MemorySegment bus) { try { MemorySegment ignored = (MemorySegment) UNREF.invokeExact(bus); } catch (Throwable t) { throw Native.rethrow(t); } }
     public static int getFd(MemorySegment bus) { try { return (int) GET_FD.invokeExact(bus); } catch (Throwable t) { throw Native.rethrow(t); } }
     public static int getEvents(MemorySegment bus) { try { return (int) GET_EVENTS.invokeExact(bus); } catch (Throwable t) { throw Native.rethrow(t); } }
     public static int process(MemorySegment bus) { try { return (int) PROCESS.invokeExact(bus, MemorySegment.NULL); } catch (Throwable t) { throw Native.rethrow(t); } }
@@ -76,7 +76,7 @@ public final class SdBus {
         } catch (Throwable t) { throw Native.rethrow(t); }
     }
 
-    public static void messageUnref(MemorySegment m) { try { var ignored = (MemorySegment) MSG_UNREF.invokeExact(m); } catch (Throwable t) { throw Native.rethrow(t); } }
+    public static void messageUnref(MemorySegment m) { try { MemorySegment ignored = (MemorySegment) MSG_UNREF.invokeExact(m); } catch (Throwable t) { throw Native.rethrow(t); } }
     public static int peekType(MemorySegment m, MemorySegment outType, MemorySegment outContents) { try { return (int) PEEK_TYPE.invokeExact(m, outType, outContents); } catch (Throwable t) { throw Native.rethrow(t); } }
     public static int enterContainer(MemorySegment m, byte type, MemorySegment contents) { try { return (int) ENTER.invokeExact(m, type, contents); } catch (Throwable t) { throw Native.rethrow(t); } }
     public static int exitContainer(MemorySegment m) { try { return (int) EXIT.invokeExact(m); } catch (Throwable t) { throw Native.rethrow(t); } }

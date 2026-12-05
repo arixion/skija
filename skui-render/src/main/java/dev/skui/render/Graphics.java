@@ -2,6 +2,7 @@ package dev.skui.render;
 
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Font;
+import io.github.humbleui.skija.FontMetrics;
 import io.github.humbleui.skija.Paint;
 import io.github.humbleui.skija.PaintMode;
 import io.github.humbleui.skija.PaintStrokeCap;
@@ -102,7 +103,7 @@ public final class Graphics {
 
     /** Baseline that vertically centres the current font's text in a box of height {@code h} at {@code y}. */
     public float centeredBaseline(float y, float h) {
-        var m = font.getMetrics();
+        FontMetrics m = font.getMetrics();
         return y + (h - (m.getDescent() - m.getAscent())) / 2 - m.getAscent();
     }
 

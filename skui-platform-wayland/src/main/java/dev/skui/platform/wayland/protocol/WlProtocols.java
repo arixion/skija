@@ -1,5 +1,6 @@
 package dev.skui.platform.wayland.protocol;
 
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -73,10 +74,10 @@ public final class WlProtocols {
     public boolean has(String name) { return interfaces.containsKey(name); }
 
     private void parse(InputStream in) throws Exception {
-        var dbf = DocumentBuilderFactory.newInstance();
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
         dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
         dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        var doc = dbf.newDocumentBuilder().parse(in);
+        Document doc = dbf.newDocumentBuilder().parse(in);
         for (Element ie : children(doc.getDocumentElement(), "interface")) {
             String name = ie.getAttribute("name");
             int version = Integer.parseInt(ie.getAttribute("version"));

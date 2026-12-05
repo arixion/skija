@@ -25,7 +25,7 @@ public class ColorButton extends AbstractButton {
     public void setColor(int c) {
         color = c;
         repaint();
-        for (var l : List.copyOf(listeners)) l.accept(c);
+        for (Consumer<Integer> l : List.copyOf(listeners)) l.accept(c);
     }
 
     public void onColorChange(Consumer<Integer> l) { listeners.add(l); }

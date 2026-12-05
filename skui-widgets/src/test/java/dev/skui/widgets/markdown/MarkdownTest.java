@@ -1,5 +1,7 @@
 package dev.skui.widgets.markdown;
 
+import dev.skui.core.Component;
+import dev.skui.core.event.ScrollEvent;
 import dev.skui.widgets.markdown.Markdown.*;
 import org.junit.jupiter.api.Test;
 
@@ -81,12 +83,12 @@ class MarkdownTest {
                 * different bullet
                 """);
         assertEquals(3, b.size());
-        var ol = (ListBlock) b.get(0);
+        Markdown.ListBlock ol = (ListBlock) b.get(0);
         assertTrue(ol.ordered());
         assertEquals(1, ol.start());
         assertEquals(3, ol.items().size());
         assertEquals(List.of(new Paragraph(List.of(t("First "), s("item", Span.BOLD), t(" continued")))), ol.items().get(0));
-        var second = ol.items().get(1);
+        List<Markdown.Block> second = ol.items().get(1);
         assertEquals(new Paragraph(List.of(t("Second"))), second.get(0));
         assertEquals(new ListBlock(false, 1, List.of(List.of(new Paragraph(List.of(t("nested a")))), List.of(new Paragraph(List.of(t("nested b")))))),
                 second.get(1));
@@ -103,7 +105,7 @@ class MarkdownTest {
 
     @Test
     void tables() {
-        var tb = (Table) Markdown.parse("""
+        Markdown.Table tb = (Table) Markdown.parse("""
                 | Name | Size | Note |
                 |:-----|-----:|:----:|
                 | `a`  | 10   | x \\| y |
@@ -118,9 +120,9 @@ class MarkdownTest {
     @Test
     void codeBlocksDoNotWrapAndScrollSideways() {
         String row = "│ ████ RADIATION SHIELDING WATER TANK (2m depth, 30% of total mass) ████ │";
-        var view = new MarkdownView();
+        MarkdownView view = new MarkdownView();
         view.setMarkdown("```\n┌" + "─".repeat(70) + "┐\n" + row + "\n" + row + "\n```");
-        var block = (MarkdownView.CodeBlock) findCode(view);
+        MarkdownView.CodeBlock block = (MarkdownView.CodeBlock) findCode(view);
         float tall = block.heightForWidth(2000), narrow = block.heightForWidth(300);
         assertEquals(tall, narrow, 0.5f, "three lines at any width: nothing wraps");
         assertTrue(MarkdownView.Text.drawsBoxes(row));
@@ -129,7 +131,7 @@ class MarkdownTest {
         block.doLayout();
         block.dispatchScrollForTest(new dev.skui.core.event.ScrollEvent(10, 10, 0, 20, dev.skui.platform.PlatformEvent.Mods.SHIFT));
         assertTrue(block.scrollX() > 0, "Shift+wheel scrolls sideways");
-        var plain = new dev.skui.core.event.ScrollEvent(10, 10, 0, 20, 0);
+        ScrollEvent plain = new dev.skui.core.event.ScrollEvent(10, 10, 0, 20, 0);
         block.dispatchScrollForTest(plain);
         assertFalse(plain.isConsumed(), "a plain wheel scrolls the page, not the block");
         block.dispatchScrollForTest(new dev.skui.core.event.ScrollEvent(10, 10, 100_000, 0, 0));
@@ -138,12 +140,12 @@ class MarkdownTest {
 
     @Test
     void textOffsetsAreJavaStringIndicesEvenAfterNonAsciiAndEmoji() {
-        var view = new MarkdownView();
+        MarkdownView view = new MarkdownView();
         String t = "≈ café 👍 done — ok";
         view.setPlainText(t);
         view.setBounds(0, 0, 800, view.heightForWidth(800));
         view.doLayout();
-        var text = (MarkdownView.Text) view.getComponent(0);
+        MarkdownView.Text text = (MarkdownView.Text) view.getComponent(0);
         text.setBounds(0, 0, 800, text.heightForWidth(800));
         assertEquals(t, text.selectableText());
         float h = text.getHeight() / 2;
@@ -154,10 +156,57 @@ class MarkdownTest {
         assertArrayEquals(new int[]{0, t.length()}, text.lineAt(5));
     }
 
+    @Test
+    void hardBreaksKeepTypedLinesButStillParseMarkdown() {
+        String typed = "line one\nline `two`\n\n```java\nint x;\n```";
+        java.util.List<Markdown.Block> soft = Markdown.parse(typed), hard = Markdown.parse(typed, true);
+        assertEquals("line one line two", Markdown.plainText(java.util.List.of(soft.getFirst())).strip());
+        assertEquals("line one\nline two", Markdown.plainText(java.util.List.of(hard.getFirst())).strip());
+        assertTrue(hard.get(1) instanceof Markdown.Code c && c.language().equals("java") && c.text().equals("int x;"));
+    }
+
+    @Test
+    void codeBlocksNameTheirLanguageAndCopyTheirCode() {
+        dev.skui.core.Skui.init(new dev.skui.platform.headless.HeadlessPlatform()); // the clipboard needs a platform
+        MarkdownView view = new MarkdownView();
+        view.setMarkdown("```py\nprint(\"hi\")\n```");
+        MarkdownView.CodeBlock block = (MarkdownView.CodeBlock) findCode(view);
+        assertEquals("Python", block.languageName());
+        block.copy.click();
+        assertEquals("print(\"hi\")", dev.skui.core.Skui.clipboard().getText().strip());
+        assertEquals("Text", dev.skui.widgets.code.Syntax.displayName(null));
+        assertEquals("TypeScript", dev.skui.widgets.code.Syntax.displayName("ts"));
+        assertEquals("Zig", dev.skui.widgets.code.Syntax.displayName("zig"));
+    }
+
+    @Test
+    void webLinksGetAnOpenInBrowserIconThatOpensThem() {
+        MarkdownView view = new MarkdownView();
+        java.util.List<String> opened = new java.util.ArrayList<>();
+        view.onLink(opened::add);
+        String url = "https://example.dev/docs";
+        view.setMarkdown("See " + url + " and <mailto:a@b.c> ok");
+        view.setBounds(0, 0, 800, view.heightForWidth(800));
+        view.doLayout();
+        MarkdownView.Text text = (MarkdownView.Text) view.getComponent(0);
+        text.setBounds(0, 0, 800, text.heightForWidth(800));
+        String t = text.selectableText();
+        assertEquals("See " + url + " and mailto:a@b.c ok", t, "the icon is not part of the text");
+        float h = text.getHeight() / 2;
+        int end = 4 + url.length();
+        for (int off = 0; off <= t.length(); off++) assertEquals(off, text.offsetAt(text.caretX(off) + 0.5f, h), "offset " + off);
+        float lastChar = text.caretX(end) - text.caretX(end - 1); // the link's last letter, then the icon
+        assertTrue(lastChar > 16, "room for the icon after the link: " + lastChar);
+        assertEquals(url, text.linkAt(text.caretX(end) - 6, h), "the icon opens the link");
+        int mail = t.indexOf("mailto"), mailEnd = mail + "mailto:a@b.c".length();
+        assertTrue(text.caretX(mailEnd) - text.caretX(mailEnd - 1) < 10, "no icon after a mail link");
+        assertArrayEquals(new int[]{end + 1, end + 4}, text.wordAt(end + 2), "words after the icon keep their offsets");
+    }
+
     private static dev.skui.core.Component findCode(dev.skui.core.Container c) {
-        for (var k : c.getComponents()) {
+        for (Component k : c.getComponents()) {
             if (k instanceof MarkdownView.CodeBlock) return k;
-            if (k instanceof dev.skui.core.Container cc) { var f = findCode(cc); if (f != null) return f; }
+            if (k instanceof dev.skui.core.Container cc) { Component f = findCode(cc); if (f != null) return f; }
         }
         return null;
     }

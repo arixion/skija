@@ -67,7 +67,7 @@ public class ComboBox<T> extends AbstractButton {
 
     public void onSelect(Consumer<T> l) { listeners.add(l); }
 
-    private void fire() { T s = getSelectedItem(); for (var l : List.copyOf(listeners)) l.accept(s); }
+    private void fire() { T s = getSelectedItem(); for (Consumer<T> l : List.copyOf(listeners)) l.accept(s); }
 
     private String text(T t) { return t == null ? "" : textOf.apply(t); }
 

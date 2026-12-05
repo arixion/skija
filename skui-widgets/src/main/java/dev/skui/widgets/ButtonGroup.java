@@ -30,7 +30,7 @@ public final class ButtonGroup {
         AbstractButton old = selected;
         selected = b;
         if (old != null) old.setSelected(false);
-        for (var l : List.copyOf(listeners)) l.accept(b);
+        for (Consumer<AbstractButton> l : List.copyOf(listeners)) l.accept(b);
     }
 
     /** Moves the selection to the next/previous enabled button (arrow keys in a radio group). */

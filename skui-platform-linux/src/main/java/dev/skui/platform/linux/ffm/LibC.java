@@ -1,5 +1,6 @@
 package dev.skui.platform.linux.ffm;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
@@ -65,7 +66,7 @@ public final class LibC {
 
     /** Returns {readFd, writeFd}. */
     public static int[] pipe(int flags) {
-        try (var a = java.lang.foreign.Arena.ofConfined()) {
+        try (Arena a = java.lang.foreign.Arena.ofConfined()) {
             MemorySegment fds = a.allocate(JAVA_INT, 2);
             int rc = (int) PIPE2.invokeExact(fds, flags);
             if (rc != 0) throw new IllegalStateException("pipe2 failed");
@@ -75,7 +76,7 @@ public final class LibC {
 
     /** Writes the whole buffer, retrying on short writes. Returns false on error. */
     public static boolean writeFully(int fd, byte[] data) {
-        try (var a = java.lang.foreign.Arena.ofConfined()) {
+        try (Arena a = java.lang.foreign.Arena.ofConfined()) {
             MemorySegment buf = a.allocate(Math.max(1, data.length));
             MemorySegment.copy(data, 0, buf, JAVA_BYTE, 0, data.length);
             long off = 0;

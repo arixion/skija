@@ -608,7 +608,7 @@ public class RootPane extends Container {
         }
         if (e.type() != KeyEvent.Type.PRESSED) return;
         // 3. window accelerators
-        for (var a : accelerators.entrySet()) {
+        for (Map.Entry<KeyStroke, Runnable> a : accelerators.entrySet()) {
             if (a.getKey().matches(e)) { a.getValue().run(); e.consume(); return; }
         }
         // 4. focus traversal

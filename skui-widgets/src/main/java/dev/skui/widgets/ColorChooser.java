@@ -69,7 +69,7 @@ public class ColorChooser extends Panel {
         syncHex();
         repaint();
         int c = getColor();
-        for (var l : List.copyOf(listeners)) l.accept(c);
+        for (Consumer<Integer> l : List.copyOf(listeners)) l.accept(c);
     }
 
     private void syncHex() {

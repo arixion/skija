@@ -52,8 +52,11 @@ public final class Markdown {
     private static final Pattern QUOTE = Pattern.compile("^ {0,3}> ?(.*)$");
     private static final Pattern TABLE_RULE = Pattern.compile("^ *\\|? *:?-+:? *(\\| *:?-+:? *)*\\|? *$");
 
-    public static List<Block> parse(String text) {
-        return blocks(List.of(text.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ").split("\n", -1)));
+    public static List<Block> parse(String text) { return parse(text, false); }
+
+    /** @param hardBreaks every line break in a paragraph is kept (as typed text expects), not joined with a space */
+    public static List<Block> parse(String text, boolean hardBreaks) {
+        return blocks(List.of(text.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ").split("\n", -1)), hardBreaks);
     }
 
     private static boolean blank(String l) { return l.isBlank(); }
@@ -70,7 +73,7 @@ public final class Markdown {
                 || QUOTE.matcher(l).matches() || ITEM.matcher(l).matches() && !blank(l.substring(indent(l)));
     }
 
-    private static List<Block> blocks(List<String> lines) {
+    private static List<Block> blocks(List<String> lines, boolean hardBreaks) {
         List<Block> out = new ArrayList<>();
         int i = 0, n = lines.size();
         while (i < n) {
@@ -108,10 +111,10 @@ public final class Markdown {
                     else inner.add(lines.get(i)); // lazy continuation
                     i++;
                 }
-                out.add(new Quote(blocks(inner)));
+                out.add(new Quote(blocks(inner, hardBreaks)));
                 continue;
             }
-            if ((m = ITEM.matcher(line)).matches()) { i = list(lines, i, out); continue; }
+            if ((m = ITEM.matcher(line)).matches()) { i = list(lines, i, out, hardBreaks); continue; }
             if (line.contains("|") && i + 1 < n && TABLE_RULE.matcher(lines.get(i + 1)).matches() && lines.get(i + 1).contains("-")) {
                 List<String> header = cells(line);
                 List<Align> align = new ArrayList<>();
@@ -141,7 +144,7 @@ public final class Markdown {
                     if (l.strip().matches("-+")) { level = 2; i++; break; }
                     if (startsBlock(l)) break;
                     // a line ending in two spaces or a backslash is a hard break; others join with a space
-                    boolean hard = p.toString().endsWith("  ") || p.toString().endsWith("\\");
+                    boolean hard = hardBreaks || p.toString().endsWith("  ") || p.toString().endsWith("\\");
                     String kept = p.toString().stripTrailing();
                     if (kept.endsWith("\\")) kept = kept.substring(0, kept.length() - 1);
                     p.setLength(0);
@@ -157,7 +160,7 @@ public final class Markdown {
     }
 
     /** Parses a list starting at line {@code i}; returns the index after it. */
-    private static int list(List<String> lines, int i, List<Block> out) {
+    private static int list(List<String> lines, int i, List<Block> out, boolean hardBreaks) {
         int n = lines.size();
         Matcher first = ITEM.matcher(lines.get(i));
         first.matches();
@@ -173,7 +176,7 @@ public final class Markdown {
             Matcher m = ITEM.matcher(l);
             boolean sameKind = m.matches() && (m.group(3) != null) == ordered && m.group(2).charAt(m.group(2).length() - 1) == bullet;
             if (m.matches() && sameKind && m.group(1).length() < Math.max(content, baseIndent + 1) && m.group(1).length() >= baseIndent - 3) {
-                if (body != null) items.add(blocks(body));
+                if (body != null) items.add(blocks(body, hardBreaks));
                 body = new ArrayList<>();
                 String rest = m.group(5) == null ? "" : m.group(5);
                 content = m.group(1).length() + m.group(2).length() + Math.max(1, Math.min(4, m.group(4) == null ? 1 : m.group(4).length() - rest.length()));
@@ -199,7 +202,7 @@ public final class Markdown {
             if (!body.isEmpty() && !blank(body.getLast()) && !startsBlock(l)) { body.add(l.strip()); i++; continue; }
             break;
         }
-        if (body != null) items.add(blocks(body));
+        if (body != null) items.add(blocks(body, hardBreaks));
         out.add(new ListBlock(ordered, start, items));
         return i;
     }
@@ -415,7 +418,7 @@ public final class Markdown {
                 case Rule r -> "";
                 case Table t -> {
                     StringBuilder rows = new StringBuilder(sentence(String.join(", ", t.header().stream().map(Markdown::plain).toList())));
-                    for (var row : t.rows()) rows.append('\n').append(sentence(String.join(", ", row.stream().map(Markdown::plain).toList())));
+                    for (List<List<Span>> row : t.rows()) rows.append('\n').append(sentence(String.join(", ", row.stream().map(Markdown::plain).toList())));
                     yield rows.toString();
                 }
             };

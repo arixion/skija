@@ -73,6 +73,7 @@ final class Win32Window implements NativeWindow, SurfaceTarget.Raster {
         if (spec.decorations() == WindowSpec.Decorations.NONE) style = Win32.WS_POPUP;
         else if (spec.resizable()) style = Win32.WS_CAPTION | Win32.WS_SYSMENU | Win32.WS_THICKFRAME | Win32.WS_MINIMIZEBOX | Win32.WS_MAXIMIZEBOX;
         else style = Win32.WS_CAPTION | Win32.WS_SYSMENU | Win32.WS_MINIMIZEBOX;
+        style |= Win32.WS_CLIPCHILDREN; // painting leaves embedded child windows (web views) alone
 
         try (Arena a = Arena.ofConfined()) {
             MemorySegment h = Win32.createWindowEx(0, platform.classNameW, Win32.wstr(a, spec.title()), style,
@@ -82,7 +83,7 @@ final class Win32Window implements NativeWindow, SurfaceTarget.Raster {
         }
         if (!spec.resizable()) { minW = spec.width(); minH = spec.height(); }
         scale = Win32.dpiForWindow(hwnd) / 96f;
-        if (spec.decorations() != WindowSpec.Decorations.NONE) Win32.enableDwmFrame(hwnd);
+        systemRoundsCorners = spec.decorations() != WindowSpec.Decorations.NONE && Win32.enableDwmFrame(hwnd);
 
         int[] work = Win32.monitorRects(hwnd)[1];
         int margin = Math.round(SCREEN_MARGIN * scale); // a tall window still leaves screen above and below it
@@ -303,7 +304,7 @@ final class Win32Window implements NativeWindow, SurfaceTarget.Raster {
     }
 
     private void button(MouseButton b, boolean pressed, long wp, long lp) {
-        if (pressed) Win32.setCapture(hwnd);
+        if (pressed) { Win32.takeFocus(hwnd); Win32.setCapture(hwnd); }
         else if ((wp & 0x73) == 0) Win32.releaseCapture(); // no MK_*BUTTON left down
         post(new PlatformEvent.MouseButtonEvent(Win32.loWordSigned(lp) / scale, Win32.hiWordSigned(lp) / scale, b, pressed, mods()));
     }
@@ -452,6 +453,7 @@ final class Win32Window implements NativeWindow, SurfaceTarget.Raster {
     @Override public float scale() { return scale; }
     @Override public void setTitle(String title) { Win32.setWindowText(hwnd, title); }
     @Override public SurfaceTarget surfaceTarget() { return this; }
+    @Override public long handle() { return hwnd.address(); }
     @Override public Insets frameMargins() { return Insets.ZERO; }
     @Override public WindowState state() { return state; }
 
@@ -557,12 +559,32 @@ final class Win32Window implements NativeWindow, SurfaceTarget.Raster {
         minH = Math.max(1, height);
     }
 
+    // ponytail: one image for both sizes, Windows scales it; pass several sizes if small icons look soft
+    @Override
+    public void setIcon(int size, byte[] bgra) {
+        MemorySegment next = Win32.createIcon(size, bgra);
+        if (next.equals(Win32.NULL)) return;
+        Win32.sendMessage(hwnd, WM_SETICON, ICON_BIG, next.address());
+        Win32.sendMessage(hwnd, WM_SETICON, ICON_SMALL, next.address());
+        if (icon != null) Win32.destroyIcon(icon);
+        icon = next;
+    }
+
+    private static final int WM_SETICON = 0x80, ICON_SMALL = 0, ICON_BIG = 1;
+    private MemorySegment icon;
+    /** DWM rounds this window's corners (Windows 11): Skui paints them square underneath. */
+    private boolean systemRoundsCorners;
+
+    @Override public boolean systemRoundsCorners() { return systemRoundsCorners; }
+
     @Override
     public void close() {
         if (closed) return;
         closed = true;
         platform.windows.remove(hwnd.address());
         Win32.destroyWindow(hwnd);
+        if (icon != null) Win32.destroyIcon(icon);
+        icon = null;
         if (pixelArena != null) pixelArena.close();
         pixelArena = null;
         pixels = null;

@@ -10,6 +10,11 @@ import dev.skui.platform.PlatformEvent;
 import dev.skui.platform.WindowSpec;
 import dev.skui.render.Fonts;
 import dev.skui.render.Graphics;
+import io.github.humbleui.skija.Bitmap;
+import io.github.humbleui.skija.ColorAlphaType;
+import io.github.humbleui.skija.ColorType;
+import io.github.humbleui.skija.Image;
+import io.github.humbleui.skija.ImageInfo;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +36,8 @@ public abstract class Window implements RootHost {
     private boolean resizable = true, closed;
     Theme pinnedTheme;
     private BooleanSupplier onClosing = () -> true;
+    private int iconSize;
+    private byte[] iconPixels;
     private final List<Runnable> closeListeners = new ArrayList<>();
     final List<Window> owned = new ArrayList<>();
 
@@ -123,6 +130,19 @@ public abstract class Window implements RootHost {
 
     public FrameWindow frameWindow() { return frame; }
 
+    /** Sets the application icon (taskbar, Alt+Tab) from a square image; see {@link dev.skui.platform.NativeWindow#setIcon}. */
+    public void setIcon(Image image) {
+        int size = Math.min(image.getWidth(), image.getHeight());
+        try (Bitmap bitmap = new Bitmap()) {
+            bitmap.allocPixels(new ImageInfo(size, size,
+                    ColorType.BGRA_8888, ColorAlphaType.UNPREMUL));
+            image.readPixels(bitmap, 0, 0);
+            iconPixels = bitmap.readPixels();
+        }
+        iconSize = size;
+        if (frame != null) frame.nativeWindow().setIcon(iconSize, iconPixels);
+    }
+
     // ---- lifecycle --------------------------------------------------------------------------------
 
     public void show() {
@@ -135,6 +155,7 @@ public abstract class Window implements RootHost {
         if (pinnedTheme != null) frame.setTheme(pinnedTheme);
         frame.setTitleInfo(titleInfo);
         frame.setOnCloseRequested(this::requestClose);
+        if (iconPixels != null) frame.nativeWindow().setIcon(iconSize, iconPixels);
         Size min = root.getMinimumSize();
         if (resizable) frame.nativeWindow().setMinimumSize(Math.round(Math.max(min.width(), 160) * s), Math.round((Math.max(min.height(), 60) + FrameWindow.TITLE_HEIGHT) * s));
         onShow(frame);

@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Stream;
 
 /**
  * "SkuiSet": every Skui control in one window. Run with {@code ./gradlew :skui-demo:run}.
@@ -342,7 +343,7 @@ public final class WidgetGallery {
         table.setRows(rows);
         table.onSelectionChange(s -> say(s.size() + " row(s) selected"));
         PopupMenu ctx = new PopupMenu();
-        ctx.add(new MenuItem("Copy name", Icons.COPY, () -> { var r = table.getSelectedRow(); if (r != null) Skui.clipboard().setText(r[0].name()); }));
+        ctx.add(new MenuItem("Copy name", Icons.COPY, () -> { Person[] r = table.getSelectedRow(); if (r != null) Skui.clipboard().setText(r[0].name()); }));
         ctx.add(new MenuItem("Delete row", Icons.TRASH, () -> say("Delete (demo)")));
         ctx.attachTo(table);
         Label hint = new Label("5,000 rows. Click headers to sort, drag header edges to resize, double-click Name/Age or press F2 to edit, click Active to toggle, right-click for a menu.").secondary().wrap(true);
@@ -368,7 +369,7 @@ public final class WidgetGallery {
         Path home = Path.of(System.getProperty("user.home"));
         TreeNode<Path> fsRoot = TreeNode.lazy(home, dir -> {
             if (!java.nio.file.Files.isDirectory(dir)) return List.of();
-            try (var s = java.nio.file.Files.list(dir)) {
+            try (Stream<Path> s = java.nio.file.Files.list(dir)) {
                 return s.filter(p -> !p.getFileName().toString().startsWith(".")).sorted().limit(500).toList();
             } catch (Exception e) { return List.of(); }
         }, p -> !java.nio.file.Files.isDirectory(p));

@@ -44,7 +44,7 @@ public class ScrollBar extends Component {
         v = Math.max(0, Math.min(max - extent, v));
         if (v == value) return;
         value = v;
-        for (var l : List.copyOf(listeners)) l.accept(v);
+        for (Consumer<Float> l : List.copyOf(listeners)) l.accept(v);
         repaint();
     }
 

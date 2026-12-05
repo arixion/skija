@@ -178,6 +178,11 @@ public final class FrameWindow {
     /** Called for the close button and for WM close requests (Alt+F4, taskbar). Default: exit the loop. */
     public void setOnCloseRequested(Runnable r) { this.onCloseRequested = r; }
 
+    /** Where content x = 0, y = 0 is, in window pixels (logical, before the platform scale). */
+    public float contentLeft() { return window.frameMargins().left(); }
+
+    public float contentTop() { return window.frameMargins().top() + titleHeight(); }
+
     /** Content size in UI units (surface pixels divided by the UI scale). */
     public float contentWidth() { return frameWidth() / uiScale; }
     public float contentHeight() { return (frameHeight() - titleHeight()) / uiScale; }
@@ -381,7 +386,7 @@ public final class FrameWindow {
         WindowState st = window.state();
         Insets m = window.frameMargins();
         float fx = m.left(), fy = m.top(), fw = frameWidth(), fh = frameHeight();
-        float radius = st.isAttached() ? 0 : CORNER_RADIUS;
+        float radius = st.isAttached() || window.systemRoundsCorners() ? 0 : CORNER_RADIUS; // the system may round them itself
         RRect frame = RRect.makeXYWH(fx, fy, fw, fh, radius);
 
         c.clear(0x00000000);

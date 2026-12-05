@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -308,7 +309,7 @@ public abstract class Component {
     final boolean hasMouseFilters() { return mouseFilters != null; }
 
     final void filterMouse(Component target, MouseEvent e) {
-        for (var f : List.copyOf(mouseFilters)) { if (e.isConsumed()) break; f.accept(target, e); }
+        for (BiConsumer<Component, MouseEvent> f : List.copyOf(mouseFilters)) { if (e.isConsumed()) break; f.accept(target, e); }
     }
 
     protected void onMouse(MouseEvent e) {}
@@ -323,14 +324,14 @@ public abstract class Component {
 
     final void dispatchMouse(MouseEvent e) {
         onMouse(e);
-        if (mouseListeners != null) for (var l : List.copyOf(mouseListeners)) { if (e.isConsumed()) break; l.accept(e); }
+        if (mouseListeners != null) for (Consumer<MouseEvent> l : List.copyOf(mouseListeners)) { if (e.isConsumed()) break; l.accept(e); }
     }
 
     final void dispatchKey(KeyEvent e) {
         onKey(e);
-        if (!e.isConsumed() && keyListeners != null) for (var l : List.copyOf(keyListeners)) { if (e.isConsumed()) break; l.accept(e); }
+        if (!e.isConsumed() && keyListeners != null) for (Consumer<KeyEvent> l : List.copyOf(keyListeners)) { if (e.isConsumed()) break; l.accept(e); }
         if (!e.isConsumed() && keyBindings != null) {
-            for (var b : keyBindings.entrySet()) {
+            for (Map.Entry<KeyStroke, Runnable> b : keyBindings.entrySet()) {
                 if (b.getKey().matches(e)) { b.getValue().run(); e.consume(); break; }
             }
         }
@@ -340,7 +341,7 @@ public abstract class Component {
 
     final void dispatchFocus(boolean focused) {
         onFocusChanged(focused);
-        if (focusListeners != null) for (var l : List.copyOf(focusListeners)) l.accept(focused);
+        if (focusListeners != null) for (Consumer<Boolean> l : List.copyOf(focusListeners)) l.accept(focused);
         repaint();
     }
 

@@ -21,6 +21,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -114,7 +116,7 @@ final class WaylandWindow implements NativeWindow, SurfaceTarget.Raster {
                 pendingWidth = (Integer) a[0];
                 pendingHeight = (Integer) a[1];
                 ByteBuffer bb = ByteBuffer.wrap((byte[]) a[2]).order(ByteOrder.nativeOrder());
-                var states = new java.util.HashSet<Integer>();
+                HashSet<Integer> states = new java.util.HashSet<Integer>();
                 while (bb.remaining() >= 4) states.add(bb.getInt());
                 pendingStates = states;
             }
@@ -214,7 +216,7 @@ final class WaylandWindow implements NativeWindow, SurfaceTarget.Raster {
     @Override
     public MemorySegment acquire(int dw, int dh) {
         current = null;
-        for (var it = buffers.iterator(); it.hasNext(); ) {
+        for (Iterator<ShmBuffer> it = buffers.iterator(); it.hasNext(); ) {
             ShmBuffer b = it.next();
             if (b.width != dw || b.height != dh) {
                 it.remove();

@@ -60,6 +60,22 @@ public interface NativeWindow extends AutoCloseable {
     /** Minimum size of the visible frame, in logical pixels. */
     default void setMinimumSize(int width, int height) {}
 
+    /**
+     * The application icon for the taskbar, Alt+Tab and the window menu: a square image, {@code size}×{@code size},
+     * rows top to bottom, 4 bytes per pixel in B, G, R, A order, alpha not premultiplied. Backends whose desktop
+     * takes the icon from elsewhere (Wayland: the .desktop entry for the app id) ignore it.
+     */
+    default void setIcon(int size, byte[] bgra) {}
+
+    /**
+     * True if the system itself rounds the corners of this window (Windows 11 does for borderless windows). The
+     * frame is then painted square, so the app's own rounding doesn't leave marks inside the system's.
+     */
+    default boolean systemRoundsCorners() { return false; }
+
+    /** The native window handle (an HWND on Windows) for embedding native child windows, or 0. */
+    default long handle() { return 0; }
+
     /** What the render layer should draw into. */
     SurfaceTarget surfaceTarget();
 

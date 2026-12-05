@@ -4,6 +4,7 @@ import dev.skui.platform.wayland.ffm.LibWayland;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.HashMap;
@@ -29,7 +30,7 @@ public final class WlClient implements AutoCloseable {
         this.display = display;
         this.displayProxy = new WlProxy(this, display, protocols.get("wl_display"));
         try {
-            var mh = MethodHandles.lookup().findVirtual(WlClient.class, "dispatch",
+            MethodHandle mh = MethodHandles.lookup().findVirtual(WlClient.class, "dispatch",
                     MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, int.class, MemorySegment.class, MemorySegment.class));
             dispatcherStub = LINKER.upcallStub(mh.bindTo(this), LibWayland.DISPATCHER_FN, Arena.global());
         } catch (ReflectiveOperationException e) {

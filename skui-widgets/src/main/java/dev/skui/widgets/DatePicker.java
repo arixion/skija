@@ -43,7 +43,7 @@ public class DatePicker extends TextField {
         boolean changed = d != null && !d.equals(date);
         date = d;
         setText(d == null ? "" : fmt.format(d));
-        if (changed) for (var l : List.copyOf(listeners)) l.accept(d);
+        if (changed) for (Consumer<LocalDate> l : List.copyOf(listeners)) l.accept(d);
     }
 
     public void onDateChange(Consumer<LocalDate> l) { listeners.add(l); }

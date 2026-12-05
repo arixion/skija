@@ -46,7 +46,7 @@ public class Spinner extends TextField {
         value = v;
         setText(format.format(v));
         setCaretPosition(getText().length());
-        if (changed) for (var l : List.copyOf(listeners)) l.accept(v);
+        if (changed) for (Consumer<Double> l : List.copyOf(listeners)) l.accept(v);
     }
 
     public void onValueChange(Consumer<Double> l) { listeners.add(l); }

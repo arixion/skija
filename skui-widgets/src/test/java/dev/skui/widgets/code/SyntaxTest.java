@@ -47,7 +47,7 @@ class SyntaxTest {
 
     @Test
     void rustLifetimesAreNotStrings() {
-        var t = tokens("fn f<'a>(s: &'a str) -> Vec<u8> { println!(\"{}\", s); }", "rust");
+        List<String> t = tokens("fn f<'a>(s: &'a str) -> Vec<u8> { println!(\"{}\", s); }", "rust");
         assertTrue(t.contains("KEYWORD:fn") && t.contains("TYPE:str") && t.contains("FUNCTION:println") && t.contains("STRING:\"{}\""), t.toString());
         assertTrue(t.stream().noneMatch(s -> s.startsWith("STRING:'")), t.toString());
     }

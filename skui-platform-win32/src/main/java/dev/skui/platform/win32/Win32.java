@@ -41,7 +41,7 @@ final class Win32 {
 
     static final int WS_POPUP = 0x80000000, WS_VISIBLE = 0x10000000, WS_CAPTION = 0x00C00000,
             WS_SYSMENU = 0x00080000, WS_THICKFRAME = 0x00040000, WS_MINIMIZEBOX = 0x00020000,
-            WS_MAXIMIZEBOX = 0x00010000;
+            WS_MAXIMIZEBOX = 0x00010000, WS_CLIPCHILDREN = 0x02000000;
     static final int CW_USEDEFAULT = 0x80000000;
     static final int SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_MAXIMIZE = 3, SW_MINIMIZE = 6, SW_RESTORE = 9;
     static final int SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10,
@@ -92,6 +92,8 @@ final class Win32 {
             SetCursor = fn(USER32, "SetCursor", ADDRESS, ADDRESS),
             LoadCursorW = fn(USER32, "LoadCursorW", ADDRESS, ADDRESS, ADDRESS),
             SetCapture = fn(USER32, "SetCapture", ADDRESS, ADDRESS),
+            SetFocus = fn(USER32, "SetFocus", ADDRESS, ADDRESS),
+            GetFocus = fn(USER32, "GetFocus", ADDRESS),
             ReleaseCapture = fn(USER32, "ReleaseCapture", JAVA_INT),
             TrackMouseEvent = fn(USER32, "TrackMouseEvent", JAVA_INT, ADDRESS),
             ScreenToClient = fn(USER32, "ScreenToClient", JAVA_INT, ADDRESS, ADDRESS),
@@ -120,6 +122,11 @@ final class Win32 {
             IsClipboardFormatAvailable = fn(USER32, "IsClipboardFormatAvailable", JAVA_INT, JAVA_INT),
             SetDIBitsToDevice = fn(GDI32, "SetDIBitsToDevice", JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT,
                     JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+            CreateDIBSection = fn(GDI32, "CreateDIBSection", ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
+            CreateBitmap = fn(GDI32, "CreateBitmap", ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS),
+            DeleteObject = fn(GDI32, "DeleteObject", JAVA_INT, ADDRESS),
+            CreateIconIndirect = fn(USER32, "CreateIconIndirect", ADDRESS, ADDRESS),
+            DestroyIcon = fn(USER32, "DestroyIcon", JAVA_INT, ADDRESS),
             GetModuleHandleW = fn(KERNEL32, "GetModuleHandleW", ADDRESS, ADDRESS),
             GlobalAlloc = fn(KERNEL32, "GlobalAlloc", ADDRESS, JAVA_INT, JAVA_LONG),
             GlobalLock = fn(KERNEL32, "GlobalLock", ADDRESS, ADDRESS),
@@ -187,6 +194,11 @@ final class Win32 {
     static void setCursor(MemorySegment cursor) { call(SetCursor, cursor); }
     static MemorySegment loadCursor(int id) { return (MemorySegment) call(LoadCursorW, NULL, MemorySegment.ofAddress(id)); }
     static void setCapture(MemorySegment hwnd) { call(SetCapture, hwnd); }
+
+    /** Takes the keyboard back from a child window (an embedded web view) unless the window already has it. */
+    static void takeFocus(MemorySegment hwnd) {
+        if (((MemorySegment) call(GetFocus)).address() != hwnd.address()) call(SetFocus, hwnd);
+    }
     static void releaseCapture() { call(ReleaseCapture); }
 
     static void trackMouseEvent(MemorySegment hwnd, int flags) {
@@ -280,18 +292,53 @@ final class Win32 {
 
     static MemorySegment moduleHandle() { return (MemorySegment) call(GetModuleHandleW, NULL); }
 
-    /** Lets DWM keep the drop shadow and Windows 11 rounded corners on a window without a native frame. */
-    static void enableDwmFrame(MemorySegment hwnd) {
+    /** An HICON from straight-alpha BGRA pixels, rows top to bottom; NULL on failure. Free with {@link #destroyIcon}. */
+    static MemorySegment createIcon(int size, byte[] bgra) {
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment bmi = a.allocate(44, 4); // BITMAPINFOHEADER, bottom-up 32 bpp
+            bmi.set(JAVA_INT, 0, 40);
+            bmi.set(JAVA_INT, 4, size);
+            bmi.set(JAVA_INT, 8, size);
+            bmi.set(JAVA_SHORT, 12, (short) 1);
+            bmi.set(JAVA_SHORT, 14, (short) 32);
+            MemorySegment bitsOut = a.allocate(ADDRESS);
+            MemorySegment color = (MemorySegment) call(CreateDIBSection, NULL, bmi, 0, bitsOut, NULL, 0);
+            if (color.equals(NULL)) return NULL;
+            MemorySegment bits = bitsOut.get(ADDRESS, 0).reinterpret((long) size * size * 4);
+            int row = size * 4;
+            for (int y = 0; y < size; y++) { // flip: the DIB is bottom-up
+                MemorySegment.copy(MemorySegment.ofArray(bgra), (long) y * row, bits, (long) (size - 1 - y) * row, row);
+            }
+            MemorySegment mask = (MemorySegment) call(CreateBitmap, size, size, 1, 1, NULL); // unused: alpha decides
+            MemorySegment info = a.allocate(32, 8); // ICONINFO
+            info.set(JAVA_INT, 0, 1); // fIcon
+            info.set(ADDRESS, 16, mask);
+            info.set(ADDRESS, 24, color);
+            MemorySegment icon = (MemorySegment) call(CreateIconIndirect, info);
+            call(DeleteObject, color); // the icon keeps its own copies
+            call(DeleteObject, mask);
+            return icon;
+        }
+    }
+
+    static void destroyIcon(MemorySegment icon) { call(DestroyIcon, icon); }
+
+    /**
+     * Lets DWM keep the drop shadow and Windows 11 rounded corners on a window without a native frame. Returns true
+     * if the system rounds the corners (Windows 11), so the app must paint them square.
+     */
+    static boolean enableDwmFrame(MemorySegment hwnd) {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment margins = a.allocate(16, 4);
             margins.set(JAVA_INT, 8, 1); // cyTopHeight = 1
             call(DwmExtendFrameIntoClientArea, hwnd, margins);
             MemorySegment pref = a.allocate(JAVA_INT);
             pref.set(JAVA_INT, 0, 2); // DWMWCP_ROUND
-            call(DwmSetWindowAttribute, hwnd, 33, pref, 4); // DWMWA_WINDOW_CORNER_PREFERENCE (ignored before Windows 11)
+            boolean rounded = (int) call(DwmSetWindowAttribute, hwnd, 33, pref, 4) == 0; // DWMWA_WINDOW_CORNER_PREFERENCE: fails before Windows 11
             MemorySegment border = a.allocate(JAVA_INT);
             border.set(JAVA_INT, 0, 0xFFFFFFFE); // DWMWA_COLOR_NONE: no window border stroke, the shadow alone
             call(DwmSetWindowAttribute, hwnd, 34, border, 4); // DWMWA_BORDER_COLOR (Windows 11)
+            return rounded;
         }
     }
 

@@ -1,0 +1,6 @@
+plugins { id 'skui.java-conventions' }
+
+dependencies {
+    api project(':skui-core')
+    testImplementation project(':skui-platform-win32') // the live WebView2 test
+}

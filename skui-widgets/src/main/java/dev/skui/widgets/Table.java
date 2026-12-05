@@ -12,6 +12,7 @@ import dev.skui.core.theme.Theme;
 import dev.skui.platform.CursorShape;
 import dev.skui.platform.Keys;
 import dev.skui.render.Graphics;
+import io.github.humbleui.skija.Font;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -172,7 +173,7 @@ public class Table<R> extends Container {
 
     private void fireSelection() {
         List<R> s = getSelectedRows();
-        for (var l : List.copyOf(selectionListeners)) l.accept(s);
+        for (Consumer<List<R>> l : List.copyOf(selectionListeners)) l.accept(s);
     }
 
     private void moveTo(int v, boolean extend, boolean toggle) {
@@ -337,7 +338,7 @@ public class Table<R> extends Container {
             g.color(t.gridLine()).fillRect(0, getHeight() - 1, getWidth(), 1);
             float[] xs = columnX();
             float off = -scroll.scrollX();
-            var f = Style.bold();
+            Font f = Style.bold();
             for (int i = 0; i < columns.size(); i++) {
                 Column<R> c = columns.get(i);
                 float x = xs[i] + off, w = xs[i + 1] - xs[i];
@@ -388,7 +389,7 @@ public class Table<R> extends Container {
                         startEditing(r, c);
                     } else if (e.isLeft() && e.clickCount() == 2) {
                         if (c != null && c.setter != null) startEditing(r, c);
-                        else for (var l : List.copyOf(activateListeners)) l.accept(rows.get(order[r]));
+                        else for (Consumer<R> l : List.copyOf(activateListeners)) l.accept(rows.get(order[r]));
                     }
                 }
                 default -> {}
@@ -411,7 +412,7 @@ public class Table<R> extends Container {
                 case Keys.ENTER -> {
                     if (lead < 0) return;
                     if (firstEditable() != null) startEditing(lead, firstEditable());
-                    else for (var l : List.copyOf(activateListeners)) l.accept(rows.get(order[lead]));
+                    else for (Consumer<R> l : List.copyOf(activateListeners)) l.accept(rows.get(order[lead]));
                 }
                 case 'a' -> {
                     if (!e.isCtrl() || !multiSelect) return;
@@ -434,7 +435,7 @@ public class Table<R> extends Container {
             int first = Math.max(0, (int) (vis.y() / rowHeight)), last = Math.min(order.length - 1, (int) (vis.bottom() / rowHeight));
             float[] xs = columnX();
             boolean focused = hasFocusWithin();
-            var f = font();
+            Font f = font();
             for (int v = first; v <= last; v++) {
                 float y = v * rowHeight;
                 boolean sel = selected.contains(v);

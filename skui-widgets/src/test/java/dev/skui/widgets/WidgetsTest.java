@@ -1,9 +1,13 @@
 package dev.skui.widgets;
 
+import dev.skui.core.Component;
 import dev.skui.core.Dialog;
 import dev.skui.core.Popup;
+import dev.skui.core.window.FrameWindow;
+import dev.skui.platform.Insets;
 import dev.skui.platform.Keys;
 import dev.skui.platform.PlatformEvent.Mods;
+import dev.skui.platform.headless.HeadlessWindow;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -198,8 +202,8 @@ class WidgetsTest {
     @Test
     void tableSortsAndSelects() {
         Table<Row> t = new Table<>(List.of(new Row("b", 2), new Row("a", 3), new Row("c", 1)));
-        var name = t.addColumn("Name", Row::name);
-        var num = t.addColumn("N", Row::n);
+        Table.Column<Row> name = t.addColumn("Name", Row::name);
+        Table.Column<Row> num = t.addColumn("N", Row::n);
         try (Harness h = new Harness(Panel.column(4, t))) {
             t.sortBy(name, true);
             t.requestFocus(true);
@@ -326,7 +330,7 @@ class WidgetsTest {
             menu.registerAccelerators(h.root());
             h.click(hamburger);
             assertTrue(menu.isOpen());
-            var panel = h.root().getPopups().getFirst().content();
+            Component panel = h.root().getPopups().getFirst().content();
             assertTrue(panel.getY() >= hamburger.rootY() + hamburger.getHeight(), "opens below the button");
 
             h.click(hamburger); // a click on the invoker while open just closes it
@@ -354,7 +358,7 @@ class WidgetsTest {
             h.root().pointerMoved(a.rootX() + 2, a.rootY() + 2, 0);
             h.platform.advance(800);
             h.render();
-            var tip = h.root().getPopups().getFirst().content();
+            Component tip = h.root().getPopups().getFirst().content();
             assertTrue(tip.getHeight() > 30);
         }
     }
@@ -379,8 +383,8 @@ class WidgetsTest {
             assertTrue(toggle.rootX() >= bar.rootX() + bar.getWidth(), "app buttons follow the menu");
             assertFalse(bar.isCollapsed());
 
-            var fw = h.frame.frameWindow();
-            var m = fw.nativeWindow().frameMargins();
+            FrameWindow fw = h.frame.frameWindow();
+            Insets m = fw.nativeWindow().frameMargins();
             float s = fw.uiScale();
             java.util.function.BiFunction<Float, Float, dev.skui.platform.HitRegion> hit = (cx, cy) ->
                     fw.hitTest(m.left() + cx * s, m.top() + (cy + dev.skui.core.window.FrameWindow.TITLE_HEIGHT) * s);
@@ -419,7 +423,7 @@ class WidgetsTest {
             d.setResizable(false);
             d.pack();
             d.show();
-            var nw = (dev.skui.platform.headless.HeadlessWindow) d.frameWindow().nativeWindow();
+            HeadlessWindow nw = (dev.skui.platform.headless.HeadlessWindow) d.frameWindow().nativeWindow();
             assertEquals(0, nw.minimumWidth(), "fixed-size windows get no extra minimum");
             d.close();
         }
@@ -431,8 +435,8 @@ class WidgetsTest {
             Toast a = Toast.show(h.frame, Toast.Kind.PROGRESS, "Running", "step 1");
             Toast b = Toast.show(h.frame, Toast.Kind.INFO, "Hello", "");
             h.render();
-            var ra = h.root().getPopups().get(0).content();
-            var rb = h.root().getPopups().get(1).content();
+            Component ra = h.root().getPopups().get(0).content();
+            Component rb = h.root().getPopups().get(1).content();
             assertTrue(rb.getY() > ra.getY(), "newest at the bottom");
             assertEquals(h.root().getWidth() - 16, rb.getX() + rb.getWidth(), 0.5f, "pinned to the right edge");
             assertEquals(h.root().getHeight() - 16, rb.getY() + rb.getHeight(), 0.5f, "pinned to the bottom");

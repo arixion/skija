@@ -11,6 +11,7 @@ import dev.skui.core.theme.Metrics;
 import dev.skui.core.theme.Theme;
 import dev.skui.platform.Keys;
 import dev.skui.render.Graphics;
+import io.github.humbleui.skija.Font;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -171,12 +172,12 @@ public class ListView<T> extends Component {
 
     private void fireSelection() {
         List<T> s = getSelectedItems();
-        for (var l : List.copyOf(selectionListeners)) l.accept(s);
+        for (Consumer<List<T>> l : List.copyOf(selectionListeners)) l.accept(s);
     }
 
     private void fireActivate() {
         T item = lead >= 0 && lead < items.size() ? items.get(lead) : null;
-        if (item != null) for (var l : List.copyOf(activateListeners)) l.accept(item);
+        if (item != null) for (Consumer<T> l : List.copyOf(activateListeners)) l.accept(item);
     }
 
     private void moveTo(int i, boolean extend, boolean toggle) {
@@ -223,7 +224,7 @@ public class ListView<T> extends Component {
                 if (e.isRight() && selected.contains(r)) return;
                 if (!activateOnClick) moveTo(r, e.isShift(), e.isCtrl());
                 if (e.isLeft() && e.clickCount() == 2 && !activateOnClick) fireActivate();
-                if (e.isLeft() && e.clickCount() == 1 && r < items.size()) for (var l : List.copyOf(clickListeners)) l.accept(items.get(r));
+                if (e.isLeft() && e.clickCount() == 1 && r < items.size()) for (Consumer<T> l : List.copyOf(clickListeners)) l.accept(items.get(r));
             }
             case CLICKED -> {
                 if (activateOnClick && e.isLeft() && rowAt(e.y()) >= 0) { moveTo(rowAt(e.y()), false, false); fireActivate(); }
@@ -277,7 +278,7 @@ public class ListView<T> extends Component {
     @Override
     protected Size computePreferredSize() {
         float w = 80;
-        var f = font();
+        Font f = font();
         for (int i = 0; i < Math.min(items.size(), 500); i++) w = Math.max(w, Style.textWidth(f, text(items.get(i))) + 24 + indentOf.apply(items.get(i)));
         return new Size((float) Math.ceil(w + 22), Math.max(items.size(), 1) * rowHeight);
     }
@@ -291,7 +292,7 @@ public class ListView<T> extends Component {
         Rect vis = visibleRect();
         int first = Math.max(0, (int) (vis.y() / rowHeight)), last = Math.min(items.size() - 1, (int) (vis.bottom() / rowHeight));
         boolean focused = (isFocusOwner() || activateOnClick) && !quietSelection;
-        var f = font();
+        Font f = font();
         for (int i = first; i <= last; i++) {
             float y = i * rowHeight;
             boolean sel = selected.contains(i);

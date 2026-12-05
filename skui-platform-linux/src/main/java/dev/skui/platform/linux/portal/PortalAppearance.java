@@ -9,6 +9,7 @@ import dev.skui.platform.linux.ffm.SdBus;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
@@ -157,7 +158,7 @@ public final class PortalAppearance implements PollSource, AutoCloseable {
 
     private void subscribe() {
         try {
-            var mh = MethodHandles.lookup().findVirtual(PortalAppearance.class, "onSignal",
+            MethodHandle mh = MethodHandles.lookup().findVirtual(PortalAppearance.class, "onSignal",
                     MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class));
             MemorySegment stub = Native.LINKER.upcallStub(mh.bindTo(this), SdBus.HANDLER_FN, arena);
             SdBus.matchSignal(bus, MemorySegment.NULL, arena.allocateFrom(DEST), arena.allocateFrom(PATH),

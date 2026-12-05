@@ -60,6 +60,24 @@ public class TabbedPane extends Container {
 
     public int getTabCount() { return tabs.size(); }
 
+    /** The index of the tab showing {@code page}, or -1. */
+    public int indexOf(Component page) {
+        for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).page == page) return i;
+        return -1;
+    }
+
+    public String getTitle(int i) { return tabs.get(i).title; }
+
+    public Component getPage(int i) { return tabs.get(i).page; }
+
+    /** Renames a tab (an editor's file name, with a mark while it has unsaved changes). */
+    public void setTitle(int i, String title) {
+        Tab t = tabs.get(i);
+        tabs.set(i, new Tab(title, t.icon, t.page, t.closable));
+        revalidate();
+        repaint();
+    }
+
     public int getSelectedIndex() { return selected; }
 
     public Component getSelectedPage() { return selected < 0 ? null : tabs.get(selected).page; }
@@ -71,7 +89,7 @@ public class TabbedPane extends Container {
         tabs.get(i).page.setVisible(true);
         revalidate();
         repaint();
-        for (var l : List.copyOf(listeners)) l.accept(i);
+        for (Consumer<Integer> l : List.copyOf(listeners)) l.accept(i);
     }
 
     public void onTabChange(Consumer<Integer> l) { listeners.add(l); }

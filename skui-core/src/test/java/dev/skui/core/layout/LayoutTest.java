@@ -87,7 +87,7 @@ class LayoutTest {
     @Test
     void gridBagWeightsAndSpans() {
         Container c = new Container(new GridBagLayout());
-        var ins = Insets.ZERO;
+        Insets ins = Insets.ZERO;
         Component label = c.add(box(50, 20), new GridBagLayout.Constraints(0, 0).insets(ins));
         Component field = c.add(box(100, 20), new GridBagLayout.Constraints(1, 0).weight(1, 0).fill(GridBagLayout.Fill.HORIZONTAL).insets(ins));
         Component wide = c.add(box(30, 40), new GridBagLayout.Constraints(0, 1).span(2, 1).fill(GridBagLayout.Fill.HORIZONTAL).insets(ins));

@@ -211,6 +211,35 @@ public final class Syntax {
     /** True if code in this language (a fence's info string, like "java" or "ts") is highlighted. */
     public static boolean supports(String language) { return language != null && LANGS.containsKey(normalize(language)); }
 
+    private static final Map<String, String> NAMES = Map.ofEntries(
+            Map.entry("java", "Java"), Map.entry("kotlin", "Kotlin"), Map.entry("kt", "Kotlin"), Map.entry("kts", "Kotlin"),
+            Map.entry("groovy", "Groovy"), Map.entry("gradle", "Gradle"), Map.entry("scala", "Scala"),
+            Map.entry("js", "JavaScript"), Map.entry("javascript", "JavaScript"), Map.entry("jsx", "JSX"), Map.entry("mjs", "JavaScript"),
+            Map.entry("ts", "TypeScript"), Map.entry("typescript", "TypeScript"), Map.entry("tsx", "TSX"),
+            Map.entry("py", "Python"), Map.entry("python", "Python"), Map.entry("python3", "Python"),
+            Map.entry("sh", "Shell"), Map.entry("shell", "Shell"), Map.entry("bash", "Bash"), Map.entry("zsh", "Zsh"),
+            Map.entry("console", "Terminal"), Map.entry("terminal", "Terminal"), Map.entry("shell-session", "Terminal"),
+            Map.entry("ps1", "PowerShell"), Map.entry("powershell", "PowerShell"), Map.entry("pwsh", "PowerShell"),
+            Map.entry("bat", "Batch"), Map.entry("cmd", "Batch"),
+            Map.entry("c", "C"), Map.entry("h", "C"), Map.entry("cpp", "C++"), Map.entry("c++", "C++"), Map.entry("cc", "C++"), Map.entry("hpp", "C++"),
+            Map.entry("cs", "C#"), Map.entry("csharp", "C#"), Map.entry("go", "Go"), Map.entry("golang", "Go"),
+            Map.entry("rs", "Rust"), Map.entry("rust", "Rust"), Map.entry("swift", "Swift"), Map.entry("dart", "Dart"),
+            Map.entry("rb", "Ruby"), Map.entry("ruby", "Ruby"), Map.entry("php", "PHP"), Map.entry("lua", "Lua"), Map.entry("r", "R"),
+            Map.entry("sql", "SQL"), Map.entry("json", "JSON"), Map.entry("jsonc", "JSON"), Map.entry("yaml", "YAML"), Map.entry("yml", "YAML"),
+            Map.entry("toml", "TOML"), Map.entry("ini", "INI"), Map.entry("properties", "Properties"),
+            Map.entry("xml", "XML"), Map.entry("html", "HTML"), Map.entry("htm", "HTML"), Map.entry("svg", "SVG"),
+            Map.entry("css", "CSS"), Map.entry("scss", "SCSS"), Map.entry("md", "Markdown"), Map.entry("markdown", "Markdown"),
+            Map.entry("diff", "Diff"), Map.entry("patch", "Diff"), Map.entry("dockerfile", "Dockerfile"), Map.entry("makefile", "Makefile"),
+            Map.entry("text", "Text"), Map.entry("txt", "Text"), Map.entry("plaintext", "Text"));
+
+    /** A readable name for a fence's language ("py" → "Python", "ts" → "TypeScript"); "Text" when there is none. */
+    public static String displayName(String language) {
+        if (language == null || language.isBlank()) return "Text";
+        String l = normalize(language);
+        String n = NAMES.get(l);
+        return n != null ? n : Character.toUpperCase(l.charAt(0)) + l.substring(1);
+    }
+
     private static String normalize(String language) {
         String l = language.strip().toLowerCase(Locale.ROOT);
         if (l.startsWith("{.") && l.endsWith("}")) l = l.substring(2, l.length() - 1); // {.java}

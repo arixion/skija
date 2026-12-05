@@ -1,6 +1,7 @@
 package dev.skui.widgets;
 
 import dev.skui.core.Component;
+import dev.skui.core.geom.Insets;
 import dev.skui.core.geom.Size;
 import dev.skui.core.icon.Icon;
 import dev.skui.core.theme.Metrics;
@@ -113,7 +114,7 @@ public class Label extends Component {
     @Override
     protected void paint(Graphics g) {
         Font f = font();
-        var pad = getPadding();
+        Insets pad = getPadding();
         float iw = iconSpace();
         float avail = getWidth() - pad.horizontal() - iw;
         String[] ls = lines(avail);
@@ -128,7 +129,7 @@ public class Label extends Component {
             case CENTER -> pad.left() + (getWidth() - pad.horizontal() - widest - iw) / 2;
             case TRAILING -> getWidth() - pad.right() - widest - iw;
         };
-        if (icon != null) icon.paint(g, x0, (getHeight() - icon.height()) / 2, c);
+        if (icon != null) icon.paint(g, x0, pad.top() + (getHeight() - pad.vertical() - icon.height()) / 2, c); // centred with the text, inside the padding
         for (String l : ls) {
             float lx = x0 + iw;
             if (align == Align.CENTER) lx = pad.left() + iw + (getWidth() - pad.horizontal() - iw - Style.textWidth(f, l)) / 2;

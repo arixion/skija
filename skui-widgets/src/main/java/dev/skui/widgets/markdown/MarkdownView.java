@@ -2,26 +2,37 @@ package dev.skui.widgets.markdown;
 
 import dev.skui.core.Component;
 import dev.skui.core.Container;
+import dev.skui.core.Skui;
 import dev.skui.core.event.MouseEvent;
 import dev.skui.core.geom.Size;
+import dev.skui.core.icon.Icons;
 import dev.skui.core.theme.Colors;
 import dev.skui.core.theme.Metrics;
 import dev.skui.core.theme.Theme;
 import dev.skui.platform.CursorShape;
 import dev.skui.render.Fonts;
 import dev.skui.render.Graphics;
+import dev.skui.widgets.Button;
+import dev.skui.widgets.Style;
+import dev.skui.widgets.code.Syntax;
 import dev.skui.widgets.markdown.Markdown.*;
 import dev.skui.widgets.selection.Selectable;
+import io.github.humbleui.skija.Font;
 import io.github.humbleui.skija.FontStyle;
-import io.github.humbleui.skija.Paint;
 import io.github.humbleui.skija.paragraph.DecorationLineStyle;
 import io.github.humbleui.skija.paragraph.DecorationStyle;
+import io.github.humbleui.skija.paragraph.BaselineMode;
+import io.github.humbleui.skija.paragraph.LineMetrics;
 import io.github.humbleui.skija.paragraph.ParagraphBuilder;
 import io.github.humbleui.skija.paragraph.ParagraphStyle;
+import io.github.humbleui.skija.paragraph.PlaceholderAlignment;
+import io.github.humbleui.skija.paragraph.PlaceholderStyle;
 import io.github.humbleui.skija.paragraph.RectHeightMode;
 import io.github.humbleui.skija.paragraph.RectWidthMode;
 import io.github.humbleui.skija.paragraph.TextBox;
 import io.github.humbleui.skija.paragraph.TextStyle;
+import io.github.humbleui.types.IRange;
+import io.github.humbleui.types.Rect;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,10 +81,15 @@ public class MarkdownView extends Container {
     /** Called with a link's target when it is clicked. */
     public MarkdownView onLink(Consumer<String> c) { onLink = c; return this; }
 
+    /** Keeps every line break inside a paragraph, as typed text expects (chat prompts); default off. */
+    public MarkdownView hardLineBreaks(boolean b) { hardLineBreaks = b; return this; }
+
+    private boolean hardLineBreaks;
+
     public void setMarkdown(String markdown) {
         plain = false;
         source = markdown == null ? "" : markdown;
-        List<Block> parsed = Markdown.parse(source);
+        List<Block> parsed = Markdown.parse(source, hardLineBreaks);
         if (parsed.equals(blocks)) return;
         rebuild(parsed);
     }
@@ -169,6 +185,10 @@ public class MarkdownView extends Container {
         private Theme builtFor;
         private float laidOutAt = -1;
         private final List<int[]> links = new ArrayList<>(); // [start, end, span index]
+        private final List<int[]> codeRanges = new ArrayList<>(); // [start, end] of inline code spans
+        /** Text offsets where an open-in-browser icon follows a web link; the paragraph has a placeholder there. */
+        private final List<Integer> iconsAt = new ArrayList<>();
+        private final List<String> iconUrls = new ArrayList<>();
         private final String text;
         private int selStart, selEnd;
         private boolean selActive;
@@ -177,6 +197,10 @@ public class MarkdownView extends Container {
         List<dev.skui.widgets.code.Syntax.Token> tokens = List.of();
         /** Box/block characters to draw: [offset, x, y, w, h] per cell, for the current layout. */
         private float[][] boxCells;
+        /** Room each side for the inline-code highlight's padding, so it isn't clipped at a line's edge. */
+        private static final float CODE_PAD = 3;
+
+        private float inset() { return mono ? 0 : CODE_PAD; }
 
         Text(List<Span> spans, float size, boolean bold, boolean dim, boolean mono) {
             this.spans = spans;
@@ -196,14 +220,14 @@ public class MarkdownView extends Container {
                 builtFor = t;
                 laidOutAt = -1;
             }
-            float w = Math.max(1, width);
+            float w = Math.max(1, width - 2 * inset());
             if (w != laidOutAt) { para.layout(w); laidOutAt = w; boxCells = null; }
             return para;
         }
 
         /** The text font, then one-colour emoji fonts: emoji take the text colour, like the icons around them. */
         private static String[] families(String main) {
-            String[] emoji = Fonts.monochromeEmojiFamilies();
+            String[] emoji = Fonts.fallbackFamilies();
             String[] f = new String[1 + emoji.length];
             f[0] = main;
             System.arraycopy(emoji, 0, f, 1, emoji.length);
@@ -229,7 +253,7 @@ public class MarkdownView extends Container {
         private void addHighlighted(ParagraphBuilder pb, TextStyle ts, String s, int offset, Theme t) {
             int color = ts.getColor(), at = 0;
             FontStyle plain = ts.getFontStyle();
-            for (var tok : tokens) {
+            for (Syntax.Token tok : tokens) {
                 int a = Math.max(0, tok.start() - offset), b = Math.min(s.length(), tok.end() - offset);
                 if (b <= a || a < at) continue;
                 if (a > at) addPiece(pb, ts, s.substring(at, a));
@@ -250,8 +274,9 @@ public class MarkdownView extends Container {
 
         /** Code: the code font, other monospace fonts for what it lacks (so columns stay aligned), then emoji. */
         private static String[] codeFamilies(String main) {
-            List<String> f = new ArrayList<>(List.of(main, "DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono"));
-            f.addAll(List.of(Fonts.monochromeEmojiFamilies()));
+            List<String> f = new ArrayList<>(List.of(main));
+            if (!Fonts.isBundled()) f.addAll(List.of("DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono")); // system monospace fallbacks
+            f.addAll(List.of(Fonts.fallbackFamilies()));
             return f.stream().distinct().toArray(String[]::new);
         }
 
@@ -264,6 +289,9 @@ public class MarkdownView extends Container {
             String ui = Fonts.uiTypeface().getFamilyName(), code = Fonts.mono(13).getTypeface().getFamilyName();
             int fg = dim ? t.secondaryText() : t.text();
             links.clear();
+            codeRanges.clear();
+            iconsAt.clear();
+            iconUrls.clear();
             try (ParagraphStyle ps = new ParagraphStyle();
                  ParagraphBuilder pb = new ParagraphBuilder(ps, Fonts.collection())) {
                 int pos = 0;
@@ -287,16 +315,21 @@ public class MarkdownView extends Container {
                         } else if (mono && drawsBoxes(sp.text())) {
                             addWithBoxes(pb, ts, sp.text());
                         } else if (sp.is(Span.CODE) && !mono) {
-                            try (Paint bg = new Paint().setColor(Colors.mix(t.text(), t.windowBackground(), 0.9f))) {
-                                ts.setBackground(bg);
-                                pb.pushStyle(ts).addText(sp.text()).popStyle();
-                            }
+                            codeRanges.add(new int[]{pos + iconsAt.size(), pos + iconsAt.size() + sp.text().length()}); // highlighted in paint()
+                            pb.pushStyle(ts).addText(sp.text()).popStyle();
                         } else {
                             pb.pushStyle(ts).addText(sp.text()).popStyle();
                         }
                     }
-                    if (sp.url() != null) links.add(new int[]{pos, pos + sp.text().length(), i});
+                    if (sp.url() != null) links.add(new int[]{pos + iconsAt.size(), pos + iconsAt.size() + sp.text().length(), i});
                     pos += sp.text().length();
+                    boolean linkEnds = sp.url() != null && (i + 1 == spans.size() || !sp.url().equals(spans.get(i + 1).url()));
+                    if (linkEnds && !mono && opensInBrowser(sp.url())) {
+                        float s = size * ICON_SCALE;
+                        pb.addPlaceholder(new PlaceholderStyle(s + ICON_GAP, s, PlaceholderAlignment.MIDDLE, BaselineMode.ALPHABETIC, 0));
+                        iconsAt.add(pos);
+                        iconUrls.add(sp.url());
+                    }
                 }
                 if (spans.isEmpty()) {
                     try (TextStyle ts = new TextStyle().setFontFamilies(new String[]{ui}).setFontSize(size).setHeight(lineSpacing)) {
@@ -305,6 +338,25 @@ public class MarkdownView extends Container {
                 }
                 return pb.build();
             }
+        }
+
+        /** Icon size relative to the text size, and the space before it. */
+        private static final float ICON_SCALE = 1f, ICON_GAP = 3;
+
+        static boolean opensInBrowser(String url) { return url.startsWith("https://") || url.startsWith("http://"); }
+
+        /** Text offset to paragraph index; at an icon, {@code end} keeps the index before it. */
+        private int toPara(int offset, boolean end) {
+            int n = 0;
+            for (int at : iconsAt) if (end ? at < offset : at <= offset) n++;
+            return offset + n;
+        }
+
+        /** Paragraph index to text offset (an icon maps to the offset just after its link). */
+        private int toText(int index) {
+            int n = 0;
+            for (int k = 0; k < iconsAt.size(); k++) if (iconsAt.get(k) + k < index) n++;
+            return index - n;
         }
 
         private static FontStyle fontStyle(boolean bold, boolean italic) {
@@ -316,28 +368,50 @@ public class MarkdownView extends Container {
 
         @Override
         protected Size computePreferredSize() {
-            float w = (float) Math.ceil(paragraph(100_000).getMaxIntrinsicWidth()) + 1;
+            float w = (float) Math.ceil(paragraph(100_000).getMaxIntrinsicWidth()) + 1 + 2 * inset();
             return new Size(w, computeHeightForWidth(w));
         }
 
         @Override
         protected void paint(Graphics g) {
+            int save = g.canvas().save();
+            g.canvas().translate(inset(), 0);
             Theme t = theme();
-            var p = paragraph(getWidth());
+            io.github.humbleui.skija.paragraph.Paragraph p = paragraph(getWidth());
+            if (!codeRanges.isEmpty()) {
+                g.color(Colors.withAlpha(t.accent(), 0x26)); // a faint tint of the accent behind inline code
+                for (int[] cr : codeRanges) {
+                    for (TextBox box : p.getRectsForRange(cr[0], cr[1], RectHeightMode.TIGHT, RectWidthMode.TIGHT)) {
+                        Rect r = box.getRect();
+                        g.fillRoundRect(r.getLeft() - 3, r.getTop() - 1, r.getWidth() + 6, r.getHeight() + 2, Metrics.SMALL_RADIUS);
+                    }
+                }
+            }
             if (selStart < selEnd) {
                 g.color(selActive ? t.textSelection() : t.selectionInactive());
-                for (TextBox box : p.getRectsForRange(selStart, selEnd, RectHeightMode.MAX, RectWidthMode.TIGHT)) {
-                    var r = box.getRect();
+                for (TextBox box : p.getRectsForRange(toPara(selStart, false), toPara(selEnd, true), RectHeightMode.MAX, RectWidthMode.TIGHT)) {
+                    Rect r = box.getRect();
                     g.fillRect(r.getLeft(), r.getTop(), r.getWidth(), r.getHeight());
                 }
             }
             p.paint(g.canvas(), 0, 0);
+            TextBox[] holes = iconUrls.isEmpty() ? new TextBox[0] : p.getRectsForPlaceholders();
+            for (TextBox hole : holes) { // open-in-browser icons after web links, in the link colour
+                Rect r = hole.getRect();
+                float s = size * ICON_SCALE;
+                int c = g.canvas().save();
+                g.canvas().translate(r.getLeft() + ICON_GAP, r.getTop() + (r.getHeight() - s) / 2);
+                g.canvas().scale(s / 16, s / 16);
+                Icons.EXTERNAL_LINK.paint(g, 0, 0, t.link());
+                g.canvas().restoreToCount(c);
+            }
             if (mono) {
                 int fg = dim ? t.secondaryText() : t.text();
                 for (float[] cell : boxCells(p)) {
                     BoxDrawing.paint(g.canvas(), text.charAt((int) cell[0]), cell[1], cell[2], cell[3], cell[4], fg);
                 }
             }
+            g.canvas().restoreToCount(save);
         }
 
         private float[][] boxCells(io.github.humbleui.skija.paragraph.Paragraph p) {
@@ -347,7 +421,7 @@ public class MarkdownView extends Container {
                 if (!BoxDrawing.handles(text.charAt(i))) continue;
                 TextBox[] r = p.getRectsForRange(i, i + 1, RectHeightMode.MAX, RectWidthMode.TIGHT);
                 if (r.length == 0) continue;
-                var b = r[0].getRect();
+                Rect b = r[0].getRect();
                 cells.add(new float[]{i, b.getLeft(), b.getTop(), b.getWidth(), b.getHeight()});
             }
             return boxCells = cells.toArray(float[][]::new);
@@ -359,53 +433,56 @@ public class MarkdownView extends Container {
 
         @Override
         public int offsetAt(float x, float y) {
-            int pos = paragraph(getWidth()).getGlyphPositionAtCoordinate(x, y).getPosition();
+            int pos = toText(paragraph(getWidth()).getGlyphPositionAtCoordinate(x - inset(), y).getPosition());
             return Math.clamp(pos, 0, text.length());
         }
 
         @Override
         public int[] wordAt(int offset) {
             if (text.isEmpty()) return new int[]{0, 0};
-            var r = paragraph(getWidth()).getWordBoundary(Math.min(offset, text.length() - 1));
-            return new int[]{Math.clamp(r.getStart(), 0, text.length()), Math.clamp(r.getEnd(), 0, text.length())};
+            IRange r = paragraph(getWidth()).getWordBoundary(toPara(Math.min(offset, text.length() - 1), false));
+            return new int[]{Math.clamp(toText(r.getStart()), 0, text.length()), Math.clamp(toText(r.getEnd()), 0, text.length())};
         }
 
         private io.github.humbleui.skija.paragraph.LineMetrics[] lines() { return paragraph(getWidth()).getLineMetrics(); }
 
         private int lineIndex(io.github.humbleui.skija.paragraph.LineMetrics[] ls, int offset) {
-            for (int i = 0; i < ls.length; i++) if (offset < ls[i].getEndIndex() || i == ls.length - 1) return i;
+            int at = toPara(offset, false);
+            for (int i = 0; i < ls.length; i++) if (at < ls[i].getEndIndex() || i == ls.length - 1) return i;
             return 0;
         }
 
         @Override
         public int[] lineAt(int offset) {
-            var ls = lines();
+            LineMetrics[] ls = lines();
             if (ls.length == 0) return new int[]{0, text.length()};
-            var l = ls[lineIndex(ls, offset)];
-            return new int[]{(int) l.getStartIndex(), (int) Math.min(text.length(), l.getEndExcludingWhitespaces())};
+            LineMetrics l = ls[lineIndex(ls, offset)];
+            return new int[]{toText((int) l.getStartIndex()), Math.min(text.length(), toText((int) l.getEndExcludingWhitespaces()))};
         }
 
         @Override
         public int verticalMove(int offset, int dir, float x) {
-            var ls = lines();
+            LineMetrics[] ls = lines();
             int i = lineIndex(ls, offset) + dir;
             if (i < 0 || i >= ls.length) return -1;
-            var l = ls[i];
+            LineMetrics l = ls[i];
             return offsetAt(x, (float) (l.getBaseline() - l.getAscent() / 2));
         }
 
         @Override
         public float caretX(int offset) {
-            var p = paragraph(getWidth());
+            io.github.humbleui.skija.paragraph.Paragraph p = paragraph(getWidth());
             if (offset < text.length()) {
-                TextBox[] r = p.getRectsForRange(offset, offset + 1, RectHeightMode.MAX, RectWidthMode.TIGHT);
-                if (r.length > 0) return r[0].getRect().getLeft();
+                int at = toPara(offset, false);
+                TextBox[] r = p.getRectsForRange(at, at + 1, RectHeightMode.MAX, RectWidthMode.TIGHT);
+                if (r.length > 0) return inset() + r[0].getRect().getLeft();
             }
             if (offset > 0) {
-                TextBox[] r = p.getRectsForRange(offset - 1, offset, RectHeightMode.MAX, RectWidthMode.TIGHT);
-                if (r.length > 0) return r[0].getRect().getRight();
+                int at = toPara(offset, true);
+                TextBox[] r = p.getRectsForRange(at - 1, at, RectHeightMode.MAX, RectWidthMode.TIGHT);
+                if (r.length > 0) return inset() + r[0].getRect().getRight();
             }
-            return 0;
+            return inset();
         }
 
         @Override
@@ -421,12 +498,18 @@ public class MarkdownView extends Container {
         int[] highlight() { return new int[]{selStart, selEnd}; }
 
         /** The link under (x, y), or null. */
-        private String linkAt(float x, float y) {
+        String linkAt(float x, float y) {
             if (links.isEmpty()) return null;
-            var p = paragraph(getWidth());
+            x -= inset();
+            io.github.humbleui.skija.paragraph.Paragraph p = paragraph(getWidth());
+            TextBox[] holes = iconUrls.isEmpty() ? new TextBox[0] : p.getRectsForPlaceholders();
+            for (int k = 0; k < holes.length && k < iconUrls.size(); k++) {
+                Rect r = holes[k].getRect();
+                if (x >= r.getLeft() && x <= r.getRight() && y >= r.getTop() && y <= r.getBottom()) return iconUrls.get(k);
+            }
             for (int[] l : links) {
                 for (TextBox box : p.getRectsForRange(l[0], l[1], RectHeightMode.MAX, RectWidthMode.TIGHT)) {
-                    var r = box.getRect();
+                    Rect r = box.getRect();
                     if (x >= r.getLeft() && x <= r.getRight() && y >= r.getTop() && y <= r.getBottom()) return spans.get(l[2]).url();
                 }
             }
@@ -459,17 +542,25 @@ public class MarkdownView extends Container {
      * column scrolls sideways with a horizontal wheel or Shift+wheel, and shows a thin bar while it does.
      */
     final class CodeBlock extends Container {
-        private static final float PAD_X = 12, PAD_Y = 10, BAR = 3;
+        private static final float PAD_X = 12, PAD_Y = 10, BAR = 3, HEADER = 32;
         private final Text text;
         private final Container viewport = new Container() {};
+        private final String languageName;
+        final Button copy;
         private float scrollX;
 
         CodeBlock(String code, String language) {
             text = new Text(List.of(new Span(code, 0, null)), 13, false, false, true);
-            text.tokens = dev.skui.widgets.code.Syntax.highlight(code, language);
+            text.tokens = Syntax.highlight(code, language);
+            languageName = Syntax.displayName(language);
+            copy = Button.flat(Icons.COPY, "Copy code", () -> Skui.clipboard().setText(code));
             viewport.add(text);
             add(viewport);
+            add(copy);
         }
+
+        /** The language shown in the header ("Java", "Python", "Text"). */
+        String languageName() { return languageName; }
 
         private float contentWidth() { return text.getPreferredSize().width(); }
 
@@ -477,16 +568,18 @@ public class MarkdownView extends Container {
 
         @Override public void doLayout() {
             scrollX = Math.min(scrollX, maxScroll());
-            viewport.setBounds(PAD_X, PAD_Y, Math.max(0, getWidth() - 2 * PAD_X), getHeight() - 2 * PAD_Y);
+            viewport.setBounds(PAD_X, HEADER + PAD_Y, Math.max(0, getWidth() - 2 * PAD_X), getHeight() - HEADER - 2 * PAD_Y);
             Size s = text.getPreferredSize();
             text.setBounds(-scrollX, 0, Math.max(s.width(), viewport.getWidth()), s.height());
+            Size b = copy.getPreferredSize();
+            copy.setBounds(getWidth() - b.width() - 4, (HEADER - b.height()) / 2, b.width(), b.height());
         }
 
-        @Override protected float computeHeightForWidth(float width) { return text.getPreferredSize().height() + 2 * PAD_Y; }
+        @Override protected float computeHeightForWidth(float width) { return HEADER + text.getPreferredSize().height() + 2 * PAD_Y; }
 
         @Override protected Size computePreferredSize() {
             Size s = text.getPreferredSize();
-            return new Size(s.width() + 2 * PAD_X, s.height() + 2 * PAD_Y);
+            return new Size(s.width() + 2 * PAD_X, HEADER + s.height() + 2 * PAD_Y);
         }
 
         @Override
@@ -509,6 +602,10 @@ public class MarkdownView extends Container {
         protected void paint(Graphics g) {
             Theme t = theme();
             g.color(Colors.mix(t.text(), t.windowBackground(), 0.93f)).fillRoundRect(0, 0, getWidth(), getHeight(), Metrics.RADIUS);
+            // header strip: a shade deeper, rounded only at the top, with the language on the left
+            g.color(Colors.mix(t.text(), t.windowBackground(), 0.89f)).fillRoundRect(0, 0, getWidth(), HEADER, Metrics.RADIUS);
+            g.fillRect(0, HEADER - Metrics.RADIUS, getWidth(), Metrics.RADIUS);
+            Style.text(g, Style.small(), t.secondaryText(), languageName, PAD_X, 0, HEADER);
             float max = maxScroll();
             if (max > 0) { // a thin bar along the bottom: where the visible part is in the whole width
                 float track = getWidth() - 2 * PAD_X, thumb = Math.max(24, track * track / contentWidth());
@@ -582,7 +679,7 @@ public class MarkdownView extends Container {
         @Override
         protected void paint(Graphics g) {
             Theme t = theme();
-            var f = Fonts.defaultFont();
+            Font f = Fonts.defaultFont();
             // the marker sits on the item's first line: centre it on that line's height
             float line = (float) Math.ceil(f.getSpacing() * lineSpacing);
             for (int i = 0; i < items.size(); i++) {

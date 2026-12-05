@@ -38,7 +38,7 @@ public abstract class AbstractButton extends Component {
         if (selected == s) return;
         selected = s;
         if (s && group != null) group.selected(this);
-        for (var l : List.copyOf(changeListeners)) l.accept(s);
+        for (Consumer<Boolean> l : List.copyOf(changeListeners)) l.accept(s);
         repaint();
     }
 

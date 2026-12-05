@@ -1,6 +1,7 @@
 package dev.skui.widgets;
 
 import dev.skui.core.Popup;
+import dev.skui.core.RootPane;
 import dev.skui.platform.PlatformEvent;
 import dev.skui.platform.headless.HeadlessWindow;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,7 @@ class PopupFocusTest {
     void autoClosingPopupsCloseWhenFocusMovesOutsideThemOrTheWindowLosesFocus() {
         TextField a = new TextField("a"), b = new TextField("b");
         try (Harness h = new Harness(Panel.column(8, a, b))) {
-            var r = h.root();
+            RootPane r = h.root();
             a.requestFocus();
             TextField inside = new TextField("inside");
             Popup p = r.showPopup(Panel.column(4, inside), a, a.boundsInRoot(), Popup.Placement.BELOW, 0);
@@ -43,7 +44,7 @@ class PopupFocusTest {
         Panel modalContent = Panel.column(4, owner, body);
         TextField behind = new TextField("behind");
         try (Harness h = new Harness(Panel.column(8, behind))) {
-            var r = h.root();
+            RootPane r = h.root();
             Popup modal = r.showPopup(modalContent, behind, new dev.skui.core.geom.Rect(50, 50, 0, 0), Popup.Placement.AT_POINT, 0)
                     .modal(true).autoClose(false);
             h.render();

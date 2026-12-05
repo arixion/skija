@@ -164,6 +164,20 @@ public abstract class TextInput extends Component {
 
     protected boolean canCopy() { return true; }
 
+    /** True to keep tab characters (code editors); otherwise each becomes four spaces. */
+    protected boolean keepTabs() { return false; }
+
+    /** Goes up with every change of the text, for caches of what is derived from it. */
+    protected int textVersion() { return textVersion; }
+
+    /** Draws a line's text at {@code x}; {@code xs} are its character boundaries. Code editors colour it. */
+    protected void paintLine(Graphics g, String raw, int lineStart, float[] xs, float x, float baseline, int color) {
+        g.color(color).drawString(display(raw), x, baseline);
+    }
+
+    /** Paints behind a line, under the selection: current-line and search highlights. */
+    protected void paintLineBackground(Graphics g, int line, int lineStart, String raw, float[] xs, float x, float y, float lh) {}
+
     /** Call when {@link #display} output changes without a text change. */
     protected void displayChanged() {
         advanceCache.clear();
@@ -189,7 +203,7 @@ public abstract class TextInput extends Component {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '\t') sb.append("    ");
+            if (c == '\t') sb.append(keepTabs() ? "\t" : "    ");
             else if (c >= 0x20 || c == '\n') sb.append(c);
         }
         return filter(sb.toString());
@@ -226,7 +240,7 @@ public abstract class TextInput extends Component {
         revalidate();
         caretMoved();
         String s = text.toString();
-        for (var l : List.copyOf(changeListeners)) l.accept(s);
+        for (Consumer<String> l : List.copyOf(changeListeners)) l.accept(s);
     }
 
     protected void caretMoved() {
@@ -314,6 +328,7 @@ public abstract class TextInput extends Component {
             for (int i = 0; i < s.length(); i++) {
                 float adv = 0;
                 if (!Character.isLowSurrogate(s.charAt(i)) && gi < w.length) adv = w[gi++];
+                if (s.charAt(i) == '\t') adv = f.measureTextWidth(" ") * 4; // ponytail: a fixed 4-space tab, not tab stops
                 xs[i + 1] = xs[i] + adv;
             }
             return xs;
@@ -599,13 +614,14 @@ public abstract class TextInput extends Component {
             float y = textTop() + l * lh;
             float[] xs = advances(raw);
             int ls = st[l], le = ls + raw.length();
+            paintLineBackground(g, l, ls, raw, xs, textLeft() - scrollX, y, lh);
             if (s1 > s0 && s0 <= le && s1 >= ls) {
                 int a = Math.max(s0, ls) - ls, b = Math.min(s1, le) - ls;
                 float x0 = textLeft() - scrollX + xs[a];
                 float x1 = textLeft() - scrollX + xs[b] + (s1 > le && multiline ? 6 : 0);
                 g.color(focused ? t.textSelection() : t.selectionInactive()).fillRect(x0, y, x1 - x0, lh);
             }
-            if (!raw.isEmpty()) g.color(fg).drawString(display(raw), textLeft() - scrollX, g.centeredBaseline(y, lh));
+            if (!raw.isEmpty()) paintLine(g, raw, ls, xs, textLeft() - scrollX, g.centeredBaseline(y, lh), fg);
         }
         if (focused && caretOn && editable) {
             Rect r = caretRect(caret);

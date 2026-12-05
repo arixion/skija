@@ -11,6 +11,7 @@ import dev.skui.core.theme.Metrics;
 import dev.skui.core.theme.Theme;
 import dev.skui.platform.Keys;
 import dev.skui.render.Graphics;
+import io.github.humbleui.skija.Font;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -99,18 +100,18 @@ public class Tree<T> extends Component {
         int i = visible.indexOf(n);
         if (i >= 0) scrollRectToVisible(new Rect(0, i * rowHeight, 1, rowHeight));
         repaint();
-        for (var l : List.copyOf(selectionListeners)) l.accept(n);
+        for (Consumer<TreeNode<T>> l : List.copyOf(selectionListeners)) l.accept(n);
     }
 
     private void activate(TreeNode<T> n) {
         if (!n.isLeaf()) { if (n.expanded) collapse(n); else expand(n); }
-        else for (var l : List.copyOf(activateListeners)) l.accept(n);
+        else for (Consumer<TreeNode<T>> l : List.copyOf(activateListeners)) l.accept(n);
     }
 
     @Override
     protected Size computePreferredSize() {
         float w = 120;
-        var f = font();
+        Font f = font();
         for (TreeNode<T> n : visible) w = Math.max(w, 12 + level(n) * INDENT + 20 + 20 + Style.textWidth(f, textOf.apply(n.value())) + 12);
         return new Size((float) Math.ceil(w), visible.size() * rowHeight);
     }
@@ -165,7 +166,7 @@ public class Tree<T> extends Component {
         Rect vis = visibleRect();
         int first = Math.max(0, (int) (vis.y() / rowHeight)), last = Math.min(visible.size() - 1, (int) (vis.bottom() / rowHeight));
         boolean focused = isFocusOwner();
-        var f = font();
+        Font f = font();
         for (int r = first; r <= last; r++) {
             TreeNode<T> n = visible.get(r);
             float y = r * rowHeight;

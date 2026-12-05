@@ -38,7 +38,7 @@ public class Slider extends Component {
         v = clamp(step > 0 ? min + Math.round((v - min) / step) * step : v);
         if (v == value) return;
         value = v;
-        for (var l : List.copyOf(listeners)) l.accept(v);
+        for (Consumer<Double> l : List.copyOf(listeners)) l.accept(v);
         repaint();
     }
 

@@ -11,6 +11,7 @@ import dev.skui.core.layout.BorderLayout;
 import dev.skui.core.layout.FlexLayout;
 import dev.skui.core.layout.FlexLayout.Flex;
 import dev.skui.core.Spacer;
+import dev.skui.core.theme.Theme;
 
 import java.util.function.Consumer;
 
@@ -30,7 +31,7 @@ public final class OptionPane {
     }
 
     private static int iconColor(Component c, Type t) {
-        var th = c.theme();
+        Theme th = c.theme();
         return switch (t) { case INFO, QUESTION -> th.accent(); case WARNING -> th.warning(); case ERROR -> th.danger(); };
     }
 

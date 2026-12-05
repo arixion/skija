@@ -12,6 +12,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayDeque;
@@ -77,7 +78,7 @@ public final class Win32Platform implements Platform {
 
         MemorySegment proc;
         try {
-            var handle = MethodHandles.lookup().bind(this, "wndProc",
+            MethodHandle handle = MethodHandles.lookup().bind(this, "wndProc",
                     MethodType.methodType(long.class, MemorySegment.class, int.class, long.class, long.class));
             proc = Linker.nativeLinker().upcallStub(handle,
                     FunctionDescriptor.of(JAVA_LONG, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG), Win32.GLOBAL);

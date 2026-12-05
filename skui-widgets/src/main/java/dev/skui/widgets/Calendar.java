@@ -45,7 +45,7 @@ public class Calendar extends Component {
         selected = d;
         shown = YearMonth.from(d);
         repaint();
-        for (var l : List.copyOf(listeners)) l.accept(d);
+        for (Consumer<LocalDate> l : List.copyOf(listeners)) l.accept(d);
     }
 
     public void onChange(Consumer<LocalDate> l) { listeners.add(l); }
@@ -53,7 +53,7 @@ public class Calendar extends Component {
     /** A day was clicked or Enter pressed (date pickers close on this). */
     void onPick(Consumer<LocalDate> l) { pickListeners.add(l); }
 
-    private void pick() { for (var l : List.copyOf(pickListeners)) l.accept(selected); }
+    private void pick() { for (Consumer<LocalDate> l : List.copyOf(pickListeners)) l.accept(selected); }
 
     private LocalDate gridStart() {
         LocalDate first = shown.atDay(1);

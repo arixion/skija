@@ -2,6 +2,7 @@ package dev.skui.demo;
 
 import dev.skui.core.theme.Theme;
 import dev.skui.core.window.FrameWindow;
+import dev.skui.platform.Appearance;
 import dev.skui.platform.CursorShape;
 import dev.skui.platform.Platform;
 import dev.skui.platform.PlatformEvent;
@@ -140,7 +141,7 @@ public final class WindowDemo implements FrameWindow.Content {
 
         g.color(t.text()).drawString(String.format("Content %.0f × %.0f @ %.0fx  ·  frames %d  ·  pointer %s",
                 w, h, frame.nativeWindow().scale(), frames, mx >= 0 ? String.format("%.0f, %.0f", mx, my) : "—"), 16, y += 30);
-        var ap = platform.appearance();
+        Appearance ap = platform.appearance();
         g.color(t.secondaryText()).drawString(String.format("Theme: %s (system: %s, accent #%06X%s)",
                 t.isDark() ? "dark" : "light", ap.colorScheme().name().toLowerCase().replace('_', ' '),
                 t.accent() & 0xFFFFFF, ap.highContrast() ? ", high contrast" : ""), 16, y += 19);

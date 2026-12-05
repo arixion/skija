@@ -1,6 +1,7 @@
 package dev.skui.widgets;
 
 import dev.skui.core.Popup;
+import dev.skui.core.RootPane;
 import dev.skui.core.dnd.DragData;
 import dev.skui.core.geom.Rect;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class DropZoneTest {
         zone.setPreferredSize(200, 100);
         Label outside = new Label("outside");
         try (Harness h = new Harness(Panel.column(8, zone, outside))) {
-            var r = h.root();
+            RootPane r = h.root();
             float zx = zone.rootX() + 20, zy = zone.rootY() + 20;
             r.dragEntered(outside.rootX() + 2, outside.rootY() + 2, FILES);
             assertFalse(zone.isDropActive());
@@ -48,7 +49,7 @@ class DropZoneTest {
         DropZone zone = new DropZone();
         zone.setPreferredSize(200, 100);
         try (Harness h = new Harness(Panel.column(8, zone))) {
-            var r = h.root();
+            RootPane r = h.root();
             float zx = zone.rootX() + 20, zy = zone.rootY() + 20;
             r.dragEntered(zx, zy, List.of("text/plain"));
             assertFalse(zone.isDropActive(), "plain text isn't files");

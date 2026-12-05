@@ -69,7 +69,7 @@ public final class FileChooser {
         Table<Entry> table = new Table<>();
         table.multiSelect(false);
         DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
-        var nameCol = table.addColumn("Name", e -> (e.dir ? "\u0000" : "\u0001") + e.name()).width(330)
+        Table.Column<Entry> nameCol = table.addColumn("Name", e -> (e.dir ? "\u0000" : "\u0001") + e.name()).width(330)
                 .format(v -> String.valueOf(v).substring(1));
         table.addColumn("Size", e -> e.dir ? -1L : e.size).width(90).align(Table.Align.RIGHT).format(v -> (Long) v < 0 ? "—" : humanSize((Long) v));
         table.addColumn("Modified", e -> e.modified).width(150).format(v -> df.format(java.time.Instant.ofEpochMilli((Long) v)));

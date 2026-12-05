@@ -17,5 +17,7 @@ include(
     'skui-render',
     'skui-core',
     'skui-widgets',
+    'skui-terminal',
+    'skui-web',
     'skui-demo',
 )

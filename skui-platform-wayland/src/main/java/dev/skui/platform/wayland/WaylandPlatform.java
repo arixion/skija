@@ -203,7 +203,7 @@ public final class WaylandPlatform implements Platform {
     @Override
     public void runLoop(Runnable onWake) {
         running = true;
-        var display = client.display();
+        MemorySegment display = client.display();
         try (Arena arena = Arena.ofConfined()) {
             int nfds = portal == null ? 2 : 3;
             MemorySegment fds = arena.allocate(8L * 3, 4); // struct pollfd { int fd; short events; short revents; }
