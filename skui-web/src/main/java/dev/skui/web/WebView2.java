@@ -46,6 +46,7 @@ final class WebView2 {
             WV_GET_CAN_GO_BACK = 38, WV_GET_CAN_GO_FORWARD = 39, WV_GO_BACK = 40, WV_GO_FORWARD = 41, WV_STOP = 43,
             WV_ADD_NEW_WINDOW_REQUESTED = 44, WV_ADD_TITLE_CHANGED = 46, WV_GET_TITLE = 48;
     private static final int ARGS_GET_URI = 3, ARGS_PUT_HANDLED = 6;
+    private static final int WV_GET_SETTINGS = 3, SET_GET_DEV_TOOLS = 11, SET_PUT_DEV_TOOLS = 12;
 
     private static final Linker LINKER = Linker.nativeLinker();
     private static final Arena GLOBAL = Arena.global();
@@ -80,6 +81,7 @@ final class WebView2 {
                 controller = ctl;
                 if (closed) { close(); return; }
                 webview = getPointer(controller, CTL_GET_CORE);
+                withSettings(s -> call(s, SET_PUT_DEV_TOOLS, 0)); // no Inspect, F12 or Ctrl+Shift+I
                 listen();
                 if (bounds != null) setBounds(bounds[0], bounds[1], bounds[2], bounds[3]);
                 setVisible(visible);
@@ -109,6 +111,18 @@ final class WebView2 {
     // ---- the browser ------------------------------------------------------------------------------
 
     boolean isReady() { return webview != null; }
+
+    /** Whether the page offers the developer tools (Inspect); off in Skui. */
+    boolean devToolsEnabled() {
+        boolean[] on = {false};
+        withSettings(s -> on[0] = getInt(s, SET_GET_DEV_TOOLS) != 0);
+        return on[0];
+    }
+
+    private void withSettings(java.util.function.Consumer<MemorySegment> use) {
+        MemorySegment s = getPointer(webview, WV_GET_SETTINGS);
+        try { use.accept(s); } finally { call(s, RELEASE); }
+    }
 
     void navigate(String url) {
         if (webview == null) { pendingUrl = url; return; }

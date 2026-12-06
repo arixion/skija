@@ -66,6 +66,9 @@ public final class FrameWindow {
 
         /** Width taken by title-bar components at the left (UI units); the title and info text keep clear of it. */
         default float titleBarLeadingWidth() { return 0; }
+
+        /** Where a title-bar title component starts (UI units), or NaN when there is none; the info text stops short of it. */
+        default float titleBarTitleX() { return Float.NaN; }
     }
 
     // Compact metrics (logical px)
@@ -86,6 +89,7 @@ public final class FrameWindow {
     private final boolean resizable;
     private String title;
     private String titleInfo;
+    private boolean titleShown = true;
     private Runnable onCloseRequested;
 
     private HitRegion hover = HitRegion.NOWHERE;
@@ -143,6 +147,12 @@ public final class FrameWindow {
     }
 
     public String titleInfo() { return titleInfo; }
+
+    /** Whether the frame draws the window title, centred (the app may show its own title in the title bar). */
+    public void setTitleShown(boolean shown) {
+        titleShown = shown;
+        repaint();
+    }
 
     public Theme theme() { return theme; }
 
@@ -444,7 +454,10 @@ public final class FrameWindow {
         if (titleInfo != null && !titleInfo.isEmpty()) {
             g.font(infoFont);
             float infoX = fx + left;
-            String info = ellipsize(g, titleInfo, Math.max(0, fw / 2 - 80 - (left - 14)));
+            float room = fw / 2 - 80 - (left - 14);
+            float titleX = content.titleBarTitleX();
+            if (!Float.isNaN(titleX)) room = Math.min(room, titleX - left - 12);
+            String info = ellipsize(g, titleInfo, Math.max(0, room));
             g.color(theme.titleTextInactive()).drawString(info, infoX, fy + TITLE_HEIGHT / 2 + 4);
             reserved = Math.max(reserved, left + g.stringWidth(info) + 12);
         }
@@ -455,7 +468,7 @@ public final class FrameWindow {
         String text = ellipsize(g, title, Math.max(0, freeR - freeL));
         float tw = g.stringWidth(text), tx = (fw - tw) / 2;
         if (tx < freeL) tx = freeL + Math.max(0, (freeR - freeL - tw) / 2);
-        g.color(active ? theme.titleText() : theme.titleTextInactive()).drawString(text, fx + tx, fy + TITLE_HEIGHT / 2 + 4.5f);
+        if (titleShown) g.color(active ? theme.titleText() : theme.titleTextInactive()).drawString(text, fx + tx, fy + TITLE_HEIGHT / 2 + 4.5f);
         g.font(prev);
 
         float cy = fy + TITLE_HEIGHT / 2;

@@ -25,6 +25,8 @@ public class TabbedPane extends Container {
     private final List<Tab> tabs = new ArrayList<>();
     private int selected = -1;
     private final Strip strip = new Strip();
+    /** Scroll the strip to the selected tab at the next layout. */
+    private boolean revealSelected;
     private final List<Consumer<Integer>> listeners = new ArrayList<>();
     private Consumer<Integer> onClose;
 
@@ -86,6 +88,7 @@ public class TabbedPane extends Container {
         if (i < 0 || i >= tabs.size() || i == selected) return;
         if (selected >= 0 && selected < tabs.size()) tabs.get(selected).page.setVisible(false);
         selected = i;
+        revealSelected = true;
         tabs.get(i).page.setVisible(true);
         revalidate();
         repaint();
@@ -111,12 +114,20 @@ public class TabbedPane extends Container {
     @Override
     public void doLayout() {
         strip.setBounds(0, 0, getWidth(), STRIP_H);
+        if (revealSelected) strip.reveal(selected); else strip.reveal(-1); // -1: only keeps the scroll in range
+        revealSelected = false;
         for (Tab t : tabs) t.page.setBounds(0, STRIP_H, getWidth(), Math.max(0, getHeight() - STRIP_H));
     }
 
-    /** The row of tab headers. */
+    /**
+     * The row of tab headers. When they don't all fit, it scrolls sideways (wheel, and the selected tab is kept in
+     * view) and a ⌄ button at its end lists every tab.
+     */
     private final class Strip extends Component {
+        private static final float MORE_W = 28;
         private int hover = -1, hoverClose = -1;
+        private boolean hoverMore;
+        private float offset;
 
         Strip() { setFocusable(true); }
 
@@ -124,21 +135,62 @@ public class TabbedPane extends Container {
             return Style.textWidth(font(), t.title) + 24 + (t.icon != null ? t.icon.width() + 6 : 0) + (t.closable ? 20 : 0);
         }
 
+        private float contentWidth() { return computePreferredSize().width(); }
+
+        private boolean overflows() { return contentWidth() > getWidth(); }
+
+        /** The room for tabs: all of it, or up to the ⌄ button. */
+        private float room() { return overflows() ? getWidth() - MORE_W : getWidth(); }
+
+        /** Where tab {@code i} starts, scrolled. */
+        private float tabX(int i) {
+            float tx = 4 - offset;
+            for (int k = 0; k < i; k++) tx += tabWidth(tabs.get(k)) + 2;
+            return tx;
+        }
+
+        private void scrollTo(float o) {
+            float max = Math.max(0, contentWidth() - room());
+            float n = Math.max(0, Math.min(max, o));
+            if (n != offset) { offset = n; repaint(); }
+        }
+
+        /** Scrolls so that tab {@code i} shows whole. */
+        void reveal(int i) {
+            if (i < 0 || i >= tabs.size()) { scrollTo(offset); return; }
+            float x = tabX(i) + offset, w = tabWidth(tabs.get(i));
+            if (x - 4 < offset) scrollTo(x - 4);
+            else if (x + w + 4 > offset + room()) scrollTo(x + w + 4 - room());
+            else scrollTo(offset);
+        }
+
+        private boolean overMore(float x) { return overflows() && x >= getWidth() - MORE_W; }
+
         private int tabAt(float x) {
-            float tx = 4;
+            if (overMore(x) || x >= room()) return -1;
             for (int i = 0; i < tabs.size(); i++) {
-                float w = tabWidth(tabs.get(i));
+                float tx = tabX(i), w = tabWidth(tabs.get(i));
                 if (x >= tx && x < tx + w) return i;
-                tx += w + 2;
             }
             return -1;
         }
 
+        private void showAll() {
+            PopupMenu m = new PopupMenu();
+            for (int i = 0; i < tabs.size(); i++) { int k = i; m.add(new MenuItem(tabs.get(i).title, tabs.get(i).icon, () -> select(k))); }
+            m.show(this, getWidth() - MORE_W, getHeight());
+        }
+
+        @Override
+        protected void onScroll(dev.skui.core.event.ScrollEvent e) {
+            if (!overflows()) return;
+            scrollTo(offset + (Math.abs(e.dx()) > Math.abs(e.dy()) ? e.dx() : e.dy()) * 2.5f);
+            e.consume();
+        }
+
         private boolean overClose(int i, float x) {
             if (i < 0 || !tabs.get(i).closable) return false;
-            float tx = 4;
-            for (int k = 0; k < i; k++) tx += tabWidth(tabs.get(k)) + 2;
-            return x >= tx + tabWidth(tabs.get(i)) - 24;
+            return x >= tabX(i) + tabWidth(tabs.get(i)) - 24;
         }
 
         @Override
@@ -152,9 +204,10 @@ public class TabbedPane extends Container {
         protected void onMouse(MouseEvent e) {
             int i = tabAt(e.x());
             switch (e.type()) {
-                case MOVED, ENTERED -> { hover = i; hoverClose = overClose(i, e.x()) ? i : -1; repaint(); }
-                case EXITED -> { hover = hoverClose = -1; repaint(); }
+                case MOVED, ENTERED -> { hover = i; hoverClose = overClose(i, e.x()) ? i : -1; hoverMore = overMore(e.x()); repaint(); }
+                case EXITED -> { hover = hoverClose = -1; hoverMore = false; repaint(); }
                 case PRESSED -> {
+                    if (e.isLeft() && overMore(e.x())) { showAll(); return; }
                     if (i < 0) return;
                     if (e.isLeft() && !overClose(i, e.x())) select(i);
                     else if (e.button() == dev.skui.platform.PlatformEvent.MouseButton.MIDDLE && tabs.get(i).closable) requestClose(i);
@@ -174,7 +227,9 @@ public class TabbedPane extends Container {
         protected void paint(Graphics g) {
             Theme t = theme();
             g.color(t.separator()).fillRect(0, getHeight() - 1, getWidth(), 1);
-            float x = 4;
+            int clip = g.save();
+            g.clipRect(0, 0, room(), getHeight());
+            float x = tabX(0);
             for (int i = 0; i < tabs.size(); i++) {
                 Tab tab = tabs.get(i);
                 float w = tabWidth(tab);
@@ -200,6 +255,12 @@ public class TabbedPane extends Container {
                     if (isFocusVisible()) Style.focusRing(g, t, x + 2, 6, w - 4, getHeight() - 12, Metrics.SMALL_RADIUS);
                 }
                 x += w + 2;
+            }
+            g.restore(clip);
+            if (overflows()) {
+                float mx = getWidth() - MORE_W + 2, my = (getHeight() - 24) / 2;
+                if (hoverMore) g.color(t.controlHover()).fillRoundRect(mx, my, 24, 24, Metrics.SMALL_RADIUS);
+                Icons.CHEVRON_DOWN.paint(g, mx + (24 - Icons.CHEVRON_DOWN.width()) / 2, my + (24 - Icons.CHEVRON_DOWN.height()) / 2, t.secondaryText());
             }
         }
     }

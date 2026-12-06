@@ -20,6 +20,7 @@ public class SplitPane extends Container {
     /** HORIZONTAL = side by side; VERTICAL = stacked. */
     public SplitPane(Orientation o, Component first, Component second) {
         this.orientation = o;
+        divider.setCursor(horiz() ? CursorShape.RESIZE_COL : CursorShape.RESIZE_ROW); // not in Divider(): orientation is unset while fields initialise
         add(divider);
         setFirst(first);
         setSecond(second);
@@ -70,8 +71,6 @@ public class SplitPane extends Container {
 
     private final class Divider extends Component {
         private float grab;
-
-        Divider() { setCursor(horiz() ? CursorShape.RESIZE_COL : CursorShape.RESIZE_ROW); }
 
         @Override
         protected void onMouse(MouseEvent e) {

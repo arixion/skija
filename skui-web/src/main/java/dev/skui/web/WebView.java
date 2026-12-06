@@ -51,6 +51,9 @@ public class WebView extends Component {
 
     public boolean isReady() { return browser != null && browser.isReady(); }
 
+    /** Whether the page offers the developer tools (right-click Inspect, F12); they are always off. */
+    public boolean devToolsEnabled() { return isReady() && browser.devToolsEnabled(); }
+
     public String url() { return browser != null ? browser.url() : pendingUrl == null ? "" : pendingUrl; }
 
     public String title() { return browser != null ? browser.title() : ""; }

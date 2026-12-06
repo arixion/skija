@@ -4,8 +4,8 @@ package dev.skui.core.theme;
 public final class Metrics {
     private Metrics() {}
 
-    public static final float FONT_SIZE = 14f;
-    public static final float SMALL_FONT_SIZE = 12.5f;
+    public static final float FONT_SIZE = 13f;
+    public static final float SMALL_FONT_SIZE = 12f;
     public static final float CONTROL_HEIGHT = 28f;
     public static final float SMALL_CONTROL_HEIGHT = 22f;
     public static final float RADIUS = 6f;

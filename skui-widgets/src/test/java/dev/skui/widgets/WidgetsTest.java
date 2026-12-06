@@ -101,6 +101,45 @@ class WidgetsTest {
     }
 
     @Test
+    void tabsThatDontFitScrollAndAreListedUnderAMoreButton() {
+        TabbedPane tabs = new TabbedPane();
+        for (int i = 0; i < 12; i++) tabs.addTab("Document " + i, new Panel());
+        try (Harness h = new Harness(tabs)) {
+            Component strip = tabs.getComponents().stream().filter(c -> !(c instanceof Panel)).findFirst().orElseThrow();
+            float y = strip.getHeight() / 2;
+            h.click(strip, 40, y, 0);
+            assertEquals(0, tabs.getSelectedIndex());
+
+            tabs.select(11);
+            h.render();
+            h.click(strip, strip.getWidth() - 40, y, 0);
+            assertEquals(11, tabs.getSelectedIndex(), "the selected tab is scrolled into view, at the end");
+
+            h.root().scroll(strip.rootX() + 40, strip.rootY() + y, 0, -10_000, 0);
+            h.render();
+            h.click(strip, 40, y, 0);
+            assertEquals(0, tabs.getSelectedIndex(), "the wheel scrolls back to the first tab");
+
+            h.click(strip, strip.getWidth() - 14, y, 0);
+            dev.skui.core.Container menu = (dev.skui.core.Container) h.root().getPopups().getLast().content();
+            List<MenuItem> items = menu.getComponents().stream().filter(c -> c instanceof MenuItem).map(c -> (MenuItem) c).toList();
+            assertEquals(12, items.size(), "⌄ lists every tab");
+            h.click(items.get(7));
+            assertEquals(7, tabs.getSelectedIndex());
+        }
+    }
+
+    @Test
+    void splitDividersShowTheirDirectionOfResize() {
+        SplitPane sideBySide = new SplitPane(Orientation.HORIZONTAL, new Panel(), new Panel());
+        SplitPane stacked = new SplitPane(Orientation.VERTICAL, new Panel(), new Panel());
+        java.util.function.Function<SplitPane, dev.skui.platform.CursorShape> cursor = s -> s.getComponents().stream()
+                .filter(c -> !(c instanceof Panel)).findFirst().orElseThrow().getCursor();
+        assertEquals(dev.skui.platform.CursorShape.RESIZE_COL, cursor.apply(sideBySide), "a vertical divider: ↔");
+        assertEquals(dev.skui.platform.CursorShape.RESIZE_ROW, cursor.apply(stacked), "a horizontal divider: ↕");
+    }
+
+    @Test
     void textAreaLinesAndPasswordMasking() {
         TextArea area = new TextArea();
         PasswordField pw = new PasswordField();

@@ -39,6 +39,7 @@ class WebViewTest {
                 String t = view.title();
                 if (step[0] == 0 && t.equals("Page one")) {
                     seen.add(t + " " + view.url());
+                    seen.add("dev tools " + view.devToolsEnabled());
                     step[0] = 1;
                     view.navigate(page2.toUri().toString());
                 } else if (step[0] == 1 && t.equals("Page two") && view.canGoBack()) {
@@ -54,7 +55,7 @@ class WebViewTest {
             });
         });
         assertNull(failure[0]);
-        assertEquals(List.of("Page one " + page1.toUri(),
+        assertEquals(List.of("Page one " + page1.toUri(), "dev tools false",
                 "Page two " + page2.toUri(), "back true"), seen);
     }
 }

@@ -22,6 +22,8 @@ public final class TitleBar extends Container {
 
     private Component menuBar;
     private final List<Component> leading = new ArrayList<>();
+    private Component title;
+    private java.util.function.DoubleSupplier titleX;
 
     TitleBar() { setClipChildren(true); }
 
@@ -50,10 +52,25 @@ public final class TitleBar extends Container {
 
     public List<Component> getLeading() { return List.copyOf(leading); }
 
+    /**
+     * Shows {@code c} (e.g. the open document's name) from {@code x} (UI units from the window's left, read at each
+     * layout) towards the window buttons; null removes it. Revalidate the title bar when {@code x} changes.
+     */
+    public void setTitle(Component c, java.util.function.DoubleSupplier x) {
+        if (title != null) remove(title);
+        title = c;
+        titleX = x;
+        if (c != null) add(c);
+        revalidate();
+    }
+
+    /** Where the title component starts, or NaN when there is none showing. */
+    public float titleX() { return title != null && title.isVisible() ? title.x : Float.NaN; }
+
     /** Right edge of the last visible component (0 if none): the frame starts its own text after this. */
     public float leadingWidth() {
         float right = 0;
-        for (Component c : getComponents()) if (c.isVisible() && c.width > 0) right = Math.max(right, c.x + c.width);
+        for (Component c : getComponents()) if (c != title && c.isVisible() && c.width > 0) right = Math.max(right, c.x + c.width);
         return right;
     }
 
@@ -81,6 +98,12 @@ public final class TitleBar extends Container {
             float ch = Math.min(p.height(), h - 4);
             c.setBounds(x, (h - ch) / 2, p.width(), ch);
             x += p.width() + GAP;
+        }
+        if (title != null && title.isVisible()) {
+            float tx = Math.max(x, (float) titleX.getAsDouble());
+            Size p = title.getPreferredSize();
+            float th = Math.min(p.height(), h - 4);
+            title.setBounds(tx, (h - th) / 2, Math.max(0, Math.min(p.width(), getWidth() - WINDOW_BUTTONS_WIDTH - tx)), th);
         }
     }
 }

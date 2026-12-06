@@ -31,6 +31,7 @@ public abstract class Window implements RootHost {
     private FrameWindow frame;
     private String title;
     private String titleInfo;
+    private boolean titleShown = true;
     private float uiScale = dev.skui.core.theme.Metrics.uiScale();
     private float width = 640, height = 480;
     private boolean resizable = true, closed;
@@ -67,6 +68,12 @@ public abstract class Window implements RootHost {
     }
 
     public String getTitleInfo() { return titleInfo; }
+
+    /** Whether the frame draws the window title, centred; off when the app shows its own title in the title bar. */
+    public void setTitleShown(boolean shown) {
+        titleShown = shown;
+        if (frame != null) frame.setTitleShown(shown);
+    }
 
     /** The title bar's component area (menu bar, app buttons); see {@link TitleBar}. */
     public TitleBar getTitleBar() { return root.getTitleBar(); }
@@ -154,6 +161,7 @@ public abstract class Window implements RootHost {
         frame.setUiScale(s);
         if (pinnedTheme != null) frame.setTheme(pinnedTheme);
         frame.setTitleInfo(titleInfo);
+        frame.setTitleShown(titleShown);
         frame.setOnCloseRequested(this::requestClose);
         if (iconPixels != null) frame.nativeWindow().setIcon(iconSize, iconPixels);
         Size min = root.getMinimumSize();
@@ -249,5 +257,8 @@ public abstract class Window implements RootHost {
 
         @Override
         public float titleBarLeadingWidth() { return root.getTitleBar().leadingWidth(); }
+
+        @Override
+        public float titleBarTitleX() { return root.getTitleBar().titleX(); }
     }
 }

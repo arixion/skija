@@ -46,6 +46,8 @@ public class Table<R> extends Container {
 
         Column(String title, Function<R, Object> value) { this.title = title; this.value = value; }
 
+        public String title() { return title; }
+
         public Column<R> width(float w) { width = w; return this; }
         public Column<R> align(Align a) { align = a; return this; }
         public Column<R> format(Function<Object, String> f) { format = f; return this; }
